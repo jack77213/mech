@@ -42,6 +42,20 @@ mkdir -p "$out" 2>/dev/null || true
 cs_json=$out/mech-fcs-cs.json
 js_json=$out/mech-fcs-js.json
 
+# node comes from `flake.nix` (`./nix.sh build .#node`), so both sides run on the
+# same version and the suite needs nothing installed; `MECH_NODE_BIN` overrides
+# the directory it is in.
+node_exe() {
+  if [ -n "${MECH_NODE_BIN:-}" ]; then
+    printf '%s/node\n' "$MECH_NODE_BIN"
+  else
+    (
+      . "$root/nix.sh"
+      printf '%s/node\n' "$(mech_nix_bin node)"
+    )
+  fi
+}
+
 run_cs() {
   echo "== server (tests/backend)"
   local args=(--json "$cs_json")
@@ -51,12 +65,14 @@ run_cs() {
 
 run_js() {
   echo "== client (tests/frontend)"
+  local node
+  node=$(node_exe)
   if [ -n "$filter" ]; then
-    node --test --test-name-pattern "$filter" tests/frontend/*/*.test.mjs
+    "$node" --test --test-name-pattern "$filter" tests/frontend/*/*.test.mjs
   else
-    node --test tests/frontend/*/*.test.mjs
+    "$node" --test tests/frontend/*/*.test.mjs
   fi
-  node tests/frontend/fcs/emit.mjs "$js_json"
+  "$node" tests/frontend/fcs/emit.mjs "$js_json"
 }
 
 case "$mode" in
@@ -68,5 +84,6 @@ esac
 
 if [ "$mode" = all ] || [ "$mode" = compare ]; then
   echo "== the two hosts agree (tests/compare.mjs)"
-  node tests/compare.mjs "$cs_json" "$js_json"
+  node=$(node_exe)
+  "$node" tests/compare.mjs "$cs_json" "$js_json"
 fi

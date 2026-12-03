@@ -6,6 +6,7 @@ lanes, two factions and physically flown projectiles.
 
 ```
 dev.sh                 # start / attach / stop the server (byobu / tmux)
+nix.sh  flake.nix      # the toolchain: dotnet, node, go, bubblewrap (flake.lock)
 dotnet.sh              # build / run helper (dotnet's own state in .dotnet_tmp/)
 MechServer.csproj      # the server; <Version> is the product version
 Program.cs             # entry point: --host / --port / --range / --check
@@ -30,7 +31,23 @@ frontend/              # webpack + three.js client
   src/hud/             # crosshairs, lock box, module health, minimap
 ```
 
-## Install (.NET 10 on Ubuntu 26.04)
+## Install
+
+Every tool the build runs comes from `flake.nix`: the .NET 10 SDK, Node, Go and
+bubblewrap are one attribute each, pinned by `flake.lock`.  With nix installed
+nothing else is needed - the wrappers resolve what they run and call it by
+absolute path:
+
+```bash
+./nix.sh develop                 # a shell with all of them (nix develop)
+./dotnet.sh build                # or let each script resolve its own tool
+./nix.sh build .#node --no-link  # one attribute, its store path printed
+```
+
+`MECH_DOTNET`, `MECH_NODE_BIN` and `MECH_BWRAP_BIN` point a wrapper at a
+toolchain that is installed already (a system dotnet, a CI image).
+
+### Without nix: .NET 10 on Ubuntu 26.04
 
 The server is a single .NET 10 project with **no third-party packages**, so the
 SDK is the whole dependency (it brings the ASP.NET Core runtime with it):
@@ -63,7 +80,7 @@ export PATH="$HOME/.dotnet:$PATH"
 
 Only the **SDK** is needed - not the desktop/runtime bundles, not
 `dotnet-aspnetcore-runtime` separately.  Client-side builds want Node.js 20+
-(`frontend/`, `npm install && npm run build`).
+(`frontend/`, `./npm.sh install && ./npm.sh run build`).
 
 `dotnet.sh` is the way to run it here, not a convenience wrapper: `dotnet`
 writes first-run state into `$HOME` (and a `mkdtemp` under `$XDG_RUNTIME_DIR`)

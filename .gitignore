@@ -26,3 +26,6 @@ assets/
 .dotnet_tmp/
 bin/
 obj/
+
+# nix: the wrappers' state (eval cache, tmp, resolved store paths - see nix.sh)
+.nix_tmp/

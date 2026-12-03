@@ -2,11 +2,20 @@
 # dotnet helper for this repo (build / run / test) - the server is `MechServer.csproj`
 # in this directory, so `./dotnet.sh build` from anywhere works.
 #
-# dotnet writes first-run sentinels into $HOME and (on Linux) a mkdtemp under
-# XDG_RUNTIME_DIR before it does anything else, and this sandbox can write
-# neither - a bare `dotnet build` dies with EROFS before it reads the project.
-# All of that state is kept in `.dotnet_tmp/` at the repo root instead: one
-# directory, gitignored, and it survives between sessions unlike /tmp.
+# Two things this script owns.
+#
+# 1. **The SDK comes from `flake.nix`.** `./nix.sh build .#dotnet` resolves it
+#    (10.0.404, pinned by `flake.lock`), so the box needs no dotnet in $PATH and
+#    two machines build with the same SDK. `MECH_DOTNET` overrides the
+#    executable, for a system-wide install or a CI image: `dev.sh` exports the
+#    path it resolved, so a session it started never calls nix again.
+#
+# 2. **dotnet's own state lives in the project.** dotnet writes first-run
+#    sentinels into $HOME and a mkdtemp under XDG_RUNTIME_DIR before it reads the
+#    project, and a box can have both read-only - a bare `dotnet build` dies with
+#    EROFS before it reads the project. All of that state is kept in
+#    `.dotnet_tmp/` at the repo root (gitignored), which also survives between
+#    sessions unlike /tmp.
 #
 #   ./dotnet.sh build
 #   ./dotnet.sh run -- --port 8010            (battle mode)
@@ -26,5 +35,14 @@ export DOTNET_NOLOGO=1
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 mkdir -p "$DOTNET_CLI_HOME" "$NUGET_PACKAGES" "$XDG_RUNTIME_DIR" "$TMPDIR"
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+dotnet=${MECH_DOTNET:-}
+if [ -z "$dotnet" ]; then
+  # `.nix_tmp/` remembers the resolved store path, so this costs an evaluation
+  # the first time and nothing afterwards
+  . "$root/nix.sh"
+  dotnet="$(mech_nix_path dotnet)/bin/dotnet"
+fi
+
 cd "$root"
-exec dotnet "$@"
+exec "$dotnet" "$@"

@@ -64,6 +64,12 @@ C#（.NET 10）原型（archetype）ECS 服务器、WebGL2 客户端、16 km 见
 因为裸 `dotnet build` 会写入 `$HOME`，在只读沙箱中直接失败。
 `Nullable` 已开启：警告即缺陷。
 
+工具链全部由 `flake.nix` 提供：`dotnet`、`node`、`go`、`bwrap` 各是一个 attribute，
+版本由 `flake.lock` 固定，因此机器的 `$PATH` 里不需要安装任何东西。
+`./nix.sh develop` 进入带齐四件的 shell，`./nix.sh build .#dotnet --no-link` 只取一件。
+上面四个脚本各自解析它需要的那一件，解析结果记在 `.nix_tmp/`（已 gitignore）；
+`MECH_DOTNET` / `MECH_NODE_BIN` / `MECH_BWRAP_BIN` 指向机器上已有的安装。
+
 客户端一律通过 `./npm.sh` 跑 npm：该脚本把缓存、日志、`TMPDIR` 与 HOME 全部指向
 `frontend/.npm/`（已 gitignore），因此一次构建在仓库外不留任何东西；参数原样交给
 npm（`./npm.sh run check:deps` 等）。它同时把构建放进 bwrap：整个文件系统只读、
@@ -158,7 +164,8 @@ HUD 相同，`KillFeed.line`），每 60 s 写一行 `Perf stats: TPS: … Unit 
 ## 3. 模块地图
 
 ```
-dev.sh  dotnet.sh  run_tests.sh  MechServer.csproj（<Version>）  Program.cs（--check）
+dev.sh  dotnet.sh  npm.sh  nix.sh  run_tests.sh  flake.nix（工具链）
+MechServer.csproj（<Version>）  Program.cs（--check）
 Ecs/        Ecs.cs（原型存储）      Components.cs（全部组件）
 Core/       Defs.cs（类型、武器、常量）   World.cs（玩家、tick、生成）
             Terrain.cs（高度场、道路、墙体、城镇）   Nav.cs  Grid.cs  Rng.cs
