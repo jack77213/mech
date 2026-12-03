@@ -16,6 +16,10 @@
 # started exactly like the rest of this box's long running processes: a detached
 # byobu session that can be re-attached later.
 #
+# The toolchain comes from `flake.nix`.  The SDK is resolved once here and handed
+# to the session as `MECH_DOTNET`, because a tmux server started earlier keeps
+# its own environment and `bash -ic` in the session may see no nix at all.
+#
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,6 +34,18 @@ LOG="${MECH_LOG:-/tmp/mech-server.log}"
 LOGLEVEL="${MECH_LOG_LEVEL:-INFO}"
 DOTNET="$ROOT/dotnet.sh"
 
+# the SDK from `flake.nix`, unless the caller pinned one
+cmd_dotnet() {
+  if [ -n "${MECH_DOTNET:-}" ]; then
+    printf '%s\n' "$MECH_DOTNET"
+  else
+    (
+      . "$ROOT/nix.sh"
+      printf '%s/bin/dotnet\n' "$(mech_nix_path dotnet)"
+    )
+  fi
+}
+
 # byobu is a tmux wrapper; fall back to plain tmux when the byobu config dir is
 # not writable (e.g. inside a sandbox) so the helper always works.
 mux() {
@@ -42,14 +58,16 @@ mux() {
 }
 
 cmd_start() {
-  command -v dotnet >/dev/null 2>&1 || { echo "missing dotnet SDK (see README)"; exit 1; }
+  local dotnet
+  dotnet=$(cmd_dotnet) || { echo "cannot resolve the .NET SDK (see README)"; exit 1; }
+  export MECH_DOTNET="$dotnet"
   if mux has-session -t "=$SESSION" 2>/dev/null; then
     echo "session '$SESSION' already running - use ./dev.sh attach"
     return 0
   fi
   "$DOTNET" build --nologo --artifacts-path "$ROOT/.dotnet_tmp/run" >/dev/null
   mux new-session -A -d -s "$SESSION" \
-    bash -ic "cd '$ROOT' && MECH_DEBUG=1 MECH_LOG_LEVEL='$LOGLEVEL' exec '$DOTNET' run --no-build --artifacts-path '$ROOT/.dotnet_tmp/run' -- --port '$PORT' 2>&1 | tee '$LOG'"
+    bash -ic "cd '$ROOT' && MECH_DOTNET='$dotnet' MECH_DEBUG=1 MECH_LOG_LEVEL='$LOGLEVEL' exec '$DOTNET' run --no-build --artifacts-path '$ROOT/.dotnet_tmp/run' -- --port '$PORT' 2>&1 | tee '$LOG'"
   sleep 2
   echo "MECH server starting in byobu session '$SESSION' on http://127.0.0.1:$PORT"
   echo "  attach: ./dev.sh attach      logs: tail -f $LOG"
@@ -69,14 +87,16 @@ cmd_range() {
   # `MECH_RECORD_PATH` moves the file
   local record="${MECH_RECORD:-1}"
   local trace="${MECH_RECORD_PATH:-/tmp/mech-range-trace.jsonl}"
-  command -v dotnet >/dev/null 2>&1 || { echo "missing dotnet SDK (see README)"; exit 1; }
+  local dotnet
+  dotnet=$(cmd_dotnet) || { echo "cannot resolve the .NET SDK (see README)"; exit 1; }
+  export MECH_DOTNET="$dotnet"
   if mux has-session -t "=$session" 2>/dev/null; then
     echo "session '$session' already running - tmux attach -t '$session'"
     return 0
   fi
   "$DOTNET" build --nologo --artifacts-path "$ROOT/.dotnet_tmp/run" >/dev/null
   mux new-session -A -d -s "$session" \
-    bash -ic "cd '$ROOT' && MECH_DEBUG=1 MECH_LOG_LEVEL='$LOGLEVEL' MECH_RECORD='$record' MECH_RECORD_PATH='$trace' exec '$DOTNET' run --no-build --artifacts-path '$ROOT/.dotnet_tmp/run' -- --port '$port' --range 2>&1 | tee '$log'"
+    bash -ic "cd '$ROOT' && MECH_DOTNET='$dotnet' MECH_DEBUG=1 MECH_LOG_LEVEL='$LOGLEVEL' MECH_RECORD='$record' MECH_RECORD_PATH='$trace' exec '$DOTNET' run --no-build --artifacts-path '$ROOT/.dotnet_tmp/run' -- --port '$port' --range 2>&1 | tee '$log'"
   sleep 2
   echo "MECH range server starting in session '$session' on http://127.0.0.1:$port"
   echo "  attach: tmux attach -t '$session'      logs: tail -f $log"

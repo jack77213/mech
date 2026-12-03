@@ -22,6 +22,10 @@
 #    is `$HOME` writability, plus `MECH_BWRAP=1`, which this script sets for the
 #    run it wraps. `MECH_NO_BWRAP=1` skips the wrap.
 #
+# node, npm and bubblewrap come from `flake.nix` (`./nix.sh build .#node`), so the
+# build does not depend on what the machine has installed. `MECH_NODE_BIN`
+# overrides the directory node and npm are in, `MECH_BWRAP_BIN` the sandbox.
+#
 # Arguments go to npm unchanged, so `./npm.sh run build` is `npm run build` in
 # `frontend/` with all of the above applied.
 set -euo pipefail
@@ -50,6 +54,16 @@ export XDG_RUNTIME_DIR="$state/run"
 mkdir -p "$npm_config_cache" "$npm_config_logs_dir" "$npm_config_tmp" "$HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 
+# node and npm come from the flake. The store path is resolved before the sandbox
+# starts: it is inside the read-only root the build then runs against.
+if [ -n "${MECH_NODE_BIN:-}" ]; then
+  node_bin=$MECH_NODE_BIN
+else
+  . "$root/nix.sh"
+  node_bin=$(mech_nix_bin node)
+fi
+export PATH="$node_bin:$PATH"
+
 # Is the caller's environment already the protection this script would add?
 # `MECH_BWRAP` is this script's own marker (it cannot be inherited, because the
 # environment a wrapped run sees is the one below); otherwise a read-only $HOME
@@ -60,18 +74,25 @@ protected_env() {
   return 1
 }
 
-# bubblewrap needs unprivileged namespaces; where the kernel forbids them the
-# build still runs, just without the box
+# bubblewrap is the same story: the host's if it has one, otherwise the store's.
+# It needs unprivileged namespaces; where the kernel forbids them the build still
+# runs, just without the box.
 sandbox_available() {
-  command -v bwrap >/dev/null 2>&1 &&
-    bwrap --ro-bind / / --dev-bind /dev /dev --proc /proc -- /bin/true >/dev/null 2>&1
+  if [ -z "$BWRAP" ]; then
+    . "$root/nix.sh"
+    BWRAP=$(mech_nix_bin bwrap 2>/dev/null || true)
+  fi
+  [ -n "$BWRAP" ] &&
+    "$BWRAP" --ro-bind / / --dev-bind /dev /dev --proc /proc -- /bin/true >/dev/null 2>&1
 }
+
+BWRAP=${MECH_BWRAP_BIN:-$(command -v bwrap || true)}
 
 if [ "${MECH_NO_BWRAP:-0}" != 1 ] && ! protected_env; then
   if sandbox_available; then
     # read-only root, the project writable, a fresh /tmp, the host's /dev, and
     # the whole environment (npm's state above) passed through
-    exec bwrap \
+    exec "$BWRAP" \
       --ro-bind / / \
       --dev-bind /dev /dev \
       --proc /proc \
@@ -81,6 +102,7 @@ if [ "${MECH_NO_BWRAP:-0}" != 1 ] && ! protected_env; then
       --unshare-pid \
       --die-with-parent \
       --setenv MECH_BWRAP 1 \
+      --setenv MECH_NODE_BIN "$node_bin" \
       -- "$self" "$@"
   fi
   echo "npm.sh: bubblewrap unavailable - running the build without the sandbox" >&2
