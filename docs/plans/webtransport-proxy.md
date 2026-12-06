@@ -147,7 +147,7 @@ loss = min(10000, 10000 × dropped / offered)      // 1 s 窗口，30 tick 闭�
 
 两个文件：
 
-* `frontend/src/app/game.js:42`：`('wss://' : 'ws://') + location.host + '/ws'` 改为
+* `frontend/src/app/game.js:43`：`('wss://' : 'ws://') + location.host + '/ws'` 改为
   `new WebTransport('https://' + location.host + '/wt')`。
 * `frontend/src/net/client.js`：`connect()` 同时读 `datagrams.readable` 与
   `incomingUnidirectionalStreams`；`send()` 按 §6.2 分流；加 `if (!this.ready) return;`
@@ -252,7 +252,8 @@ C# 侧是否打包 `assets/` 无关紧要：代理不透传静态请求，`Serve
 * `docs/product/systems/net.md`：§1.4（拥塞判据改为两层）、§2.3（`LOSS` 来源）、
   §3（`st`/`echo` 直通、`LOSS` 与 `held` 的分工）。
 * `docs/product/CHANGELOG.md` 顶部加条目。
-* `MechServer.csproj` 版本递增第二位到 `1.50.0`。
+* `MechServer.csproj` 版本按 `AGENTS.md` 的版本规则递增第二位（第三位归 0），基准取落地时
+  `main` 上的版本。
 * 本文件在 P4 落地后清空。
 
 ## 14. 代码位置
