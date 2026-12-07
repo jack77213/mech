@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebTransport 支持检测 · demo1</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>WebTransport 支持检测</h1>
+    <p id="intro">正在读取服务器信息。</p>
+  </header>
+  <main>
+    <section id="summary" class="summary" hidden></section>
+    <div class="table-wrap">
+      <table id="results">
+        <thead>
+          <tr>
+            <th>检测项</th>
+            <th>结论</th>
+            <th>读数</th>
+            <th>细节</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </main>
+  <footer>
+    <button id="rerun" type="button">重新检测</button>
+  </footer>
+  <script src="/app.js"></script>
+</body>
+</html>
