@@ -23,6 +23,9 @@
 ./dev.sh range        # 靶场服 :8011，日志 /tmp/mech-range.log，顺手打开顶攻记录
 ```
 
+浏览器从代理进靶场：代理是另一份二进制，监听 `:6803`、上游指向 `:8011`，页面从
+`https://<host>:6803/` 打开（[../../dev/webtransport.md](../../dev/webtransport.md) §3）。
+
 启动页副标题是 `WEAPON RANGE · 4 KM MAP · APC TARGETS · REARM ANYWHERE`，
 大厅照旧选呼号与双臂武器，`SIDE` 也照旧生效（`RED` / `BLUE` / `AUTO`）；
 靶子与哨位都是**蓝方**，所以红军才是打靶的一方。

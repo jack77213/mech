@@ -57,6 +57,8 @@ C#（.NET 10）原型（archetype）ECS 服务器、WebGL2 客户端、16 km 见
 ./npm.sh run build               # -> assets/（依赖检查 + 语法检查 + webpack）
 ./dotnet.sh build                # 服务器；必须干净构建，零警告
 ./dev.sh build                   # 上面两条 npm 命令的快捷方式
+./go.sh build                     # 代理 -> ./mech-wt；先把 assets/ 复制进 quic/static/，再编进去
+./go.sh test                      # 代理的测试（真的 QUIC 监听、假的上游）
 ```
 
 服务器一律通过 `./dotnet.sh` 构建：该脚本将 CLI home、NuGet 缓存、
@@ -64,11 +66,16 @@ C#（.NET 10）原型（archetype）ECS 服务器、WebGL2 客户端、16 km 见
 因为裸 `dotnet build` 会写入 `$HOME`，在只读沙箱中直接失败。
 `Nullable` 已开启：警告即缺陷。
 
+代理（`quic/`，一个 Go module）一律通过 `./go.sh` 构建与测试：该脚本把模块缓存与构建缓存
+指向 `.go_tmp/`（已 gitignore）并关掉 cgo，产物是一个静态二进制。代理用 `go:embed` 把
+`assets/` 编进去，所以**改了前端之后 `./go.sh build` 也要跑**，否则代理发出去的是
+上一次的 bundle。
+
 工具链全部由 `flake.nix` 提供：`dotnet`、`node`、`go`、`bwrap` 各是一个 attribute，
 版本由 `flake.lock` 固定，因此机器的 `$PATH` 里不需要安装任何东西。
 `./nix.sh develop` 进入带齐四件的 shell，`./nix.sh build .#dotnet --no-link` 只取一件。
-上面四个脚本各自解析它需要的那一件，解析结果记在 `.nix_tmp/`（已 gitignore）；
-`MECH_DOTNET` / `MECH_NODE_BIN` / `MECH_BWRAP_BIN` 指向机器上已有的安装。
+上面五个脚本各自解析它需要的那一件，解析结果记在 `.nix_tmp/`（已 gitignore）；
+`MECH_DOTNET` / `MECH_NODE_BIN` / `MECH_BWRAP_BIN` / `MECH_GO` 指向机器上已有的安装。
 
 客户端一律通过 `./npm.sh` 跑 npm：该脚本把缓存、日志、`TMPDIR` 与 HOME 全部指向
 `frontend/.npm/`（已 gitignore），因此一次构建在仓库外不留任何东西；参数原样交给
@@ -77,7 +84,8 @@ npm（`./npm.sh run check:deps` 等）。它同时把构建放进 bwrap：整个
 `$HOME` 只读的沙箱）不再套第二层——判据是 `$HOME` 的可写性与 `MECH_BWRAP=1` 标记；
 `MECH_NO_BWRAP=1` 跳过这一层。
 
-前端改动只需重新构建——服务器按请求读取 `assets/`，因此无需重启。
+前端改动只需重新构建——服务器按请求读取 `assets/`，因此无需重启；代理跟着
+`./go.sh build` 重建。
 后端改动需要重启（`./dev.sh stop && ./dev.sh start`）。
 
 ### 运行
@@ -90,9 +98,14 @@ npm（`./npm.sh run check:deps` 等）。它同时把构建放进 bwrap：整个
 ./dev.sh status
 ./dev.sh range    # 在会话 "mech-range" 中启动武器靶场服务器
 tail -f /tmp/mech-server.log
+./go.sh build && ./mech-wt --listen :6802 --upstream ws://127.0.0.1:8010/ws --cert … --key …
+                                  # 代理：浏览器从这里进（靶场 --listen :6803，上游 :8011）
 ```
 
-<http://127.0.0.1:8010/> 为战斗服务器，<http://127.0.0.1:8011/> 为靶场。
+战斗服务器在 `127.0.0.1:8010`，靶场在 `:8011`，两个端口都只留在 loopback 上。浏览器从
+代理进：`https://<host>:6802/`（靶场 `:6803`），需要一张浏览器认的证书；服务器自己的
+`http://127.0.0.1:8010/` 能打开页面，但那一页连不上。证书、自签证书要配的 Chromium 开关与
+手测清单：`docs/dev/webtransport.md`。
 玩家在大厅中选定呼号与阵营后点击 `DEPLOY`。
 
 **禁止以 `nohup ... &` 或任何其他脱离式后台任务启动服务器**：工具调用会
@@ -139,6 +152,8 @@ mkdir -p /tmp/tmux-$(id -u) && chmod 700 /tmp/tmux-$(id -u)
 命令、验收形态与当前读数：`docs/dev/checks.md`。
 单元测试为 `./run_tests.sh [cs|js|compare] [--filter NAME]`——无服务器、
 无 socket；`tests/cases/fcs.json` 与 `height.json` 是双端共同应答的契约。
+代理没有 `--check`（`Harness/` 在进程内运行，验证的是模拟而非传输）；它的自动化验证是
+`./go.sh test`，手测清单在 `docs/dev/webtransport.md` §6。
 
 **机制的度量在靶场进行，而非战斗。** 一场战斗是二十余个 AI 乘员在同一
 世界中开火、阵亡、行驶，因此在战斗中读到的某个水平值、节点数或命中数，
@@ -152,8 +167,10 @@ mkdir -p /tmp/tmux-$(id -u) && chmod 700 /tmp/tmux-$(id -u)
 说"慢了"，这一行说"慢在哪"。
 `MECH_DEBUG` 是另一回事：它是开发消息及设置菜单 DEBUG 区块的 websocket
 门控（`dev.sh` 始终设置它）。按每发弹体、每次命中、每次锁定或每 tick
-触发的日志行属于 DEBUG；INFO 是人读的两行：每条进入击杀流的击杀写一行（句式与
-HUD 相同，`KillFeed.line`），每 60 s 写一行 `Perf stats: TPS: … Unit count: …`。
+触发的日志行属于 DEBUG；INFO 是人读的三行：每条进入击杀流的击杀写一行（句式与
+HUD 相同，`KillFeed.line`），每 60 s 写一对 `Perf stats: TPS: … Unit count: …` 与
+`Perf wire: Sessions: … Held: … Dropped: …`。代理的日志同形（模块 `mech.wt`），
+每个会话开、关各一行。
 
 ### 浏览器内
 
@@ -164,7 +181,7 @@ HUD 相同，`KillFeed.line`），每 60 s 写一行 `Perf stats: TPS: … Unit 
 ## 3. 模块地图
 
 ```
-dev.sh  dotnet.sh  npm.sh  nix.sh  run_tests.sh  flake.nix（工具链）
+dev.sh  dotnet.sh  npm.sh  go.sh  nix.sh  run_tests.sh  flake.nix（工具链）
 MechServer.csproj（<Version>）  Program.cs（--check）
 Ecs/        Ecs.cs（原型存储）      Components.cs（全部组件）
 Core/       Defs.cs（类型、武器、常量）   World.cs（玩家、tick、生成）
@@ -192,6 +209,8 @@ Harness/    Check BeamCheck AirframeCheck AeroCheck InterceptCheck FcsCheck NetC
 tests/      cases/*.json  frontend/（node:test）  backend/（控制台运行器）  compare.mjs
 frontend/   src/{core,net,map,audio,render,scene,hud,fx,input,app}（四层，单向依赖）
 assets/     编译后的客户端（已 gitignore）
+quic/       WebTransport 代理（Go）：对外的唯一入口，HTTPS 与 HTTP/3 同一端口
+            main.go（监听、证书、站点）  proxy.go（会话、帧映射、快照预算）  inflight.go（在途记账）
 tools/      gun_report.py  saclos_motor.py  smoke_lock_test.js
 ```
 
@@ -303,7 +322,7 @@ tick 末尾落地，所以行集在一个 tick 内只长不缩。
 | 乘员：感知、交战、导弹防御、突袭规划、导航 | `docs/product/systems/ai.md` |
 | 遮蔽关系：地形、树冠、烟雾、激光球 | `docs/product/systems/sight.md` |
 | 声音：距离、远场底噪、限制器、声道预算 | `docs/product/systems/audio.md` |
-| 帧、行宽、档位、时钟、拥塞、RTT、小地图 | `docs/product/systems/net.md` |
+| 帧、载体、行宽、档位、时钟、拥塞、快照丢弃、小地图 | `docs/product/systems/net.md` |
 | 控制台消息与自动化 | `docs/product/interfaces/debug.md` |
 | 击杀播报的独立线路 | `docs/product/interfaces/kills_sse.md` |
 | 存储、三个入口、不变量 | `docs/dev/ecs.md` |
@@ -311,3 +330,4 @@ tick 末尾落地，所以行集在一个 tick 内只长不缩。
 | 渲染 pass、局部坐标系、图标、画质 | `docs/dev/client.md` |
 | 如何构建、运行与度量 | `docs/dev/checks.md` |
 | 从浏览器驱动游戏 | `docs/dev/browser.md` |
+| 代理：构建、运行、证书、验证、部署 | `docs/dev/webtransport.md` |

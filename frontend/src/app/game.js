@@ -41,7 +41,7 @@ export class Game {
     this.hudCanvas = document.getElementById('hud');
     this.bootEl = document.getElementById('boot');
     this.errEl = document.getElementById('err');
-    this.net = new Net((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    this.net = new Net('https://' + location.host + '/wt');
     this.input = new Input(this.glCanvas);
     this.audio = new GameAudio();
     this.quality = savedQuality();  // impact effects: blended, or opaque dithered

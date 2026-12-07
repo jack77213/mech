@@ -79,6 +79,11 @@ public sealed class Client
     public int due;                 // snapshots this second should have gone out
     public int skipped;             // ... and did not (held)
     public int loss_x10000;         // the last closed second, in 0.01 %
+    // --- the minute's tally (`Server.perf_stats`) ------------------------
+    // What this connection went through since the last perf line.  The line
+    // reads and clears them, so each one describes the minute that just ended.
+    public bool held_minute;        // held at least once in that minute
+    public int dropped_minute;      // frames the queue refused in that minute
     private static readonly ILogger log = MechLog.get("mech.main");
 
     // thresholds are *times*, turned into ticks once here, so a different tick
@@ -113,7 +118,10 @@ public sealed class Client
                 held = silent > HEARTBEAT_TIMEOUT;
                 held_ticks = 0;
                 if (held)
+                {
+                    held_minute = true;
                     log.LogDebug($"pid {pid} held: no report to read, silent {silent:0.00}s");
+                }
             }
             else if (silent <= HEARTBEAT_TIMEOUT)
             {
@@ -144,6 +152,7 @@ public sealed class Client
         if (!held && (quiet || extra >= slack))
         {
             held = true;
+            held_minute = true;
             held_ticks = 0;
             log.LogDebug($"pid {pid} held: {behind_ms:0} ms behind (floor {floor_ms:0}, "
                          + $"slack {slack:0}), silent {silent:0.00}s");
@@ -229,6 +238,7 @@ public sealed class Client
     {
         if (q.Writer.TryWrite((kind, data))) return true;
         dropped += 1;
+        dropped_minute += 1;
         return false;
     }
 
@@ -405,6 +415,12 @@ public static class Server
 
     // the tick, the world and the connection table: see the header comment
     private static readonly object _wlock = new();
+
+    // what the pilots that left since the last perf line went through: their
+    // minute joins the line with the ones still connected, so a pilot who
+    // disconnected a second before the line is still counted on it.  Read and
+    // cleared by `perf_stats`, under the tick lock
+    private static int _wire_closed, _wire_closed_held, _wire_closed_dropped;
 
     // ------------------------------------------------------------------
     // startup
@@ -699,15 +715,20 @@ public static class Server
         }
     }
 
-    /// <summary>One line a minute: the tick rate the loop is keeping and the census
-    /// of what it is keeping it for.
+    /// <summary>Two lines a minute: the tick rate the loop is keeping, the census
+    /// of what it is keeping it for, and what the minute did to the pilots.
     ///
     /// The four counts are the things a battle is made of - the two armoured hulls,
     /// the infantry that fills the lanes, and the loitering rounds in the air - read
     /// off the components they already carry: `world.units()` is every hull that is
     /// still a unit (a wreck drops the tag, so the dead are not counted), and
-    /// `drone` is the tag only a loitering munition carries.  Called with the tick
-    /// lock held, between ticks.</summary>
+    /// `drone` is the tag only a loitering munition carries.
+    ///
+    /// The wire line counts the connections that were open at any point of the
+    /// minute, how many of them the frame clock held at least once, and the frames
+    /// their queues refused (`Client.dropped`): the three numbers say whether the
+    /// path to the players was clean, while the perf line says whether the server
+    /// itself kept up.  Called with the tick lock held, between ticks.</summary>
     private static void perf_stats()
     {
         int mech = 0, apc = 0, rifleman = 0;
@@ -736,6 +757,20 @@ public static class Server
         _late = 0;
         _worstMs = 0.0;
         _droppedLast = dropped;
+
+        int sessions = _wire_closed, held = _wire_closed_held, wire_dropped = _wire_closed_dropped;
+        foreach (var client in CONNECTIONS.Values)
+        {
+            sessions += 1;
+            if (client.held_minute) held += 1;
+            wire_dropped += client.dropped_minute;
+            client.held_minute = false;
+            client.dropped_minute = 0;
+        }
+        _wire_closed = _wire_closed_held = _wire_closed_dropped = 0;
+        log.LogInformation(
+            "Perf wire: Sessions: {sessions}, Held: {held}, Dropped: {dropped}",
+            sessions, held, wire_dropped);
     }
 
     // ------------------------------------------------------------------
@@ -865,7 +900,13 @@ public static class Server
         }
         finally
         {
-            lock (_wlock) CONNECTIONS.Remove(pl.pid);
+            lock (_wlock)
+            {
+                CONNECTIONS.Remove(pl.pid);
+                _wire_closed += 1;
+                if (client.held_minute) _wire_closed_held += 1;
+                _wire_closed_dropped += client.dropped_minute;
+            }
             cts.Cancel();
             try { await writer; } catch { /* the socket is gone */ }
             lock (_wlock) world.remove_player(pl.pid);
