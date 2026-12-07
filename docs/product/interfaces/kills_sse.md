@@ -7,7 +7,7 @@
 > `Net/KillStream.cs`（`QUEUE`）、`Net/Server.cs`（`kill_stream_endpoint` /
 > `HEARTBEAT_S` / `PAUSE_WHEN_EMPTY`）、`Core/Defs.cs`（`unit_key` /
 > `WEAPONS[*].name` / `WIRE_JSON`）
-> **核对**：1.49.1 / 2026-12-03
+> **核对**：1.54.2-webtransport / 2026-12-09
 
 屏幕右上那一行字长什么样、什么颜色、活多久，归
 [../hud/messages.md](../hud/messages.md)；本页只写这条流的**外部契约**。两边的数据
@@ -19,7 +19,9 @@
 GET /events/kills
 ```
 
-* 与游戏同一个端口（战斗服 `8010`，靶场服 `8011`），没有额外的鉴权、开关或参数。
+* 与游戏同一个入口：`https://<host>:6802/events/kills`（靶场 `:6803`）。代理把它逐事件转发到
+  服务器自己的端口（战斗服 `8010`，靶场服 `8011`，只在 loopback 上）。没有额外的鉴权、
+  开关或参数。
 * 响应头：`Content-Type: text/event-stream`、`Cache-Control: no-cache`、
   `X-Accel-Buffering: no`（代理不许攒包），响应缓冲关闭，连接一直开着。
 * 连上**先收到一条注释** `: mech kills`，证明流开了；之后按第 2 节的三种帧往下走。
@@ -159,13 +161,13 @@ AI 的击杀，所以**不出现在流里**（赏金照旧归玩家，那是 HUD
 命令行（`-N` 关掉 curl 自己的缓冲，否则你会以为是流不动）：
 
 ```bash
-curl -sN http://127.0.0.1:8010/events/kills
+curl -sN https://<host>:6802/events/kills
 ```
 
 浏览器 / 任何有 `EventSource` 的地方：
 
 ```js
-const es = new EventSource('http://127.0.0.1:8010/events/kills');
+const es = new EventSource('https://<host>:6802/events/kills');
 es.onmessage = (e) => {
   const k = JSON.parse(e.data);
   if (k.type !== 'killed') return;            // 以后可能还有别的消息类型
@@ -179,7 +181,7 @@ Python 标准库，按行读就够：
 ```python
 import json, urllib.request
 
-with urllib.request.urlopen('http://127.0.0.1:8010/events/kills') as r:
+with urllib.request.urlopen('https://<host>:6802/events/kills') as r:
     for raw in r:
         line = raw.decode().rstrip('\n')
         if line.startswith('data: '):

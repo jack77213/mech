@@ -5,14 +5,19 @@
 > 模型展示、无键盘移动，以及求值与截图的手法。
 > **代码**：`frontend/src/app/game.js`（暴露面）、`app/systems/camera.js`（`freeCam`）、
 > `scene/showcase.js`（`show`）、`render/renderer.js`、`main.js`
-> **核对**：1.51.0 / 2026-12-08
+> **核对**：1.54.2-webtransport / 2026-12-09
 
 ## 1. 入口
 
 ```bash
-./dev.sh start        # 战斗：http://127.0.0.1:8010/
-./dev.sh range        # 靶场：http://127.0.0.1:8011/
+./dev.sh start        # 战斗的服务器 :8010；./dev.sh range 起靶场的服务器 :8011
+./go.sh build && ./mech-wt --listen :6802 --upstream ws://127.0.0.1:8010/ws --cert … --key …
+                      # 浏览器从代理进：战斗 https://<host>:6802/，靶场 https://<host>:6803/
 ```
+
+服务器自己的 `http://127.0.0.1:8010/` 能打开页面，但那一页连不上（会话开在页面的源上，那里
+只有服务器）。证书、自签证书要配的 Chromium 开关、无头 Chromium 的软件 WebGL 都在
+[webtransport.md](webtransport.md) §4 与 §6.4。
 
 `main.js` 在 `DOMContentLoaded` 时造 `Game` 并挂成 `window.__game`（下面一律写 `g`），
 所以控制台第一句是 `const g = window.__game`。机制在靶场上量、战场只用来验收，

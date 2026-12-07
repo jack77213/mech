@@ -4,7 +4,7 @@
 > **一句话**：玩家能看到的一切——规则、数值、界面、判定——的中文说明。
 > **数值出处**：`Core/Defs.cs`（`WEAPONS` / `UNIT_DEFS` / 各常量）与各模式系统；
 > 界面文案以 `frontend/src/` 为准。代码是唯一事实来源，本目录是它的中文镜像。
-> **核对**：1.45.1 / 2026-11-26
+> **核对**：1.54.2-webtransport / 2026-12-09
 
 ## 1. 一句话产品
 
@@ -67,7 +67,7 @@
 | [systems/sight.md](systems/sight.md) | 物理视线：地形、树冠、烟幕、激光判定球 |
 | [systems/datalink.md](systems/datalink.md) | 本方的表：接触、寿命、观察锥与雷达、巡飞弹的目标分配 |
 | [systems/audio.md](systems/audio.md) | 声音场、衰减、远场、总线、限幅、声部预算 |
-| [systems/net.md](systems/net.md) | 帧格式、行宽、数据链过滤、分层、时钟、拥塞、RTT、小地图 |
+| [systems/net.md](systems/net.md) | 帧格式、载体（WebTransport 代理）、行宽、数据链过滤、分层、时钟、拥塞、RTT、小地图 |
 
 **接口**
 
@@ -127,7 +127,7 @@
 | 视线、树冠、烟幕遮挡 | [systems/sight](systems/sight.md) |
 | 数据链的表、接触寿命、巡飞弹的分配 | [systems/datalink](systems/datalink.md) |
 | 声音 | [systems/audio](systems/audio.md) |
-| 帧格式、分层、时钟、拥塞 | [systems/net](systems/net.md) |
+| 帧格式、载体（datagram / 流）、分层、时钟、拥塞、丢弃 | [systems/net](systems/net.md) |
 | HUD 尺寸、文案、配色、动效 | [hud/](hud/) |
 | 按键与操作 | [controls](controls.md) |
 | 调试消息 | [interfaces/debug](interfaces/debug.md) |

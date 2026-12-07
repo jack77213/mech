@@ -28,6 +28,12 @@ function rememberName(name) {
 }
 
 export async function boot(app) {
+  // the wire is a WebTransport session (`net/client.js`): a browser without
+  // one cannot open it, so the lobby says so and `DEPLOY` stays inert
+  if (typeof WebTransport !== 'function') {
+    status(app, 'NO WEBTRANSPORT - THIS BROWSER CANNOT PLAY');
+    return;
+  }
   status(app, 'CONNECTING...');
   try {
     const init = await app.net.connect();

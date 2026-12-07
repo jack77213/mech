@@ -3,8 +3,8 @@
 > **读者**：维护者（跑验证的人）
 > **一句话**：服务端怎么建、单元测试证什么、各项 `--check` 分别量什么、在靶场上怎么量一个
 > 机制——一页可操作的手册，读数都标着版本与命令。
-> **代码**：`Program.cs`、`Harness/`、`tests/`、`run_tests.sh`、`dev.sh`、`dotnet.sh`
-> **核对**：1.53.1 / 2026-12-08
+> **代码**：`Program.cs`、`Harness/`、`tests/`、`run_tests.sh`、`dev.sh`、`dotnet.sh`、`go.sh`、`quic/`
+> **核对**：1.54.2-webtransport / 2026-12-09
 
 ## 1. 构建与重启
 
@@ -31,7 +31,19 @@
 因为 `Netcode.STATIC`（地图 + 全部定义）在启动时构建一次，那张 16 km 地图每次启动付 1.9 s
 （`--check battle` 自己打印 `world built in 1903 ms`）。
 
-### 1.3 `dev.sh` 的七个子命令
+### 1.3 代理
+
+```bash
+./go.sh build              # 客户端编进代理 -> ./mech-wt；先 ./dev.sh build
+./go.sh test               # 代理的测试：一个 WebTransport 客户端对一个假上游
+./go.sh vet
+```
+
+`go.sh` 从 `flake.nix` 取 Go，把模块缓存与构建缓存放进 `.go_tmp/`（gitignore）。代理用
+`go:embed` 把 `assets/` 编进二进制，所以改了客户端两样都要重建。起法、证书、日志与手测清单见
+[webtransport.md](webtransport.md)。
+
+### 1.4 `dev.sh` 的七个子命令
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -75,6 +87,10 @@
 基线（1.39.0，`./run_tests.sh`）：`cs` 13 passed / 0 failed；`js` 44 pass；`compare`
 **42 cases compared, 0 differ**，最坏点 2.10e-2 m（容差 0.25 m）、最坏角 2.39e-5 rad、最坏
 飞行时间 5.09e-6 s。这几个数是"两端同一个函数"的证据，不是性能指标。
+
+**代理的测试**是另一条命令：`./go.sh test`。它要起一个真的 QUIC 监听，所以不在 `run_tests.sh`
+里；证的是帧各走各的载体、上行逐条直通、快照的预算与 `loss` 窗口、会话关闭即拆 websocket，
+见 [webtransport.md](webtransport.md) §6.1。
 
 ## 3. `--check` 清单
 
@@ -330,6 +346,8 @@ APC 直接放上最高建筑的屋顶）移到 10 m 外的空地、速度 0.00 m
 
 ```bash
 ./dev.sh range      # 会话 mech-range，http://127.0.0.1:8011，日志 /tmp/mech-range.log
+./go.sh build && ./mech-wt --listen :6803 --upstream ws://127.0.0.1:8011/ws --cert … --key …
+                    # 浏览器从 https://<host>:6803/ 进（webtransport.md §3）
 ```
 
 **为什么不在战场上量**：战场上有两队 AI、三条车道、波次同时在开火、开死、开车，一个音量、
@@ -361,7 +379,7 @@ g.net.send({ t: 'debug_god', on: true });                      // 免得 AI 打�
 | 变量 | 管什么 |
 | --- | --- |
 | `MECH_LOG_LEVEL` | 日志级别，默认 `INFO`。`=DEBUG` 才有武器级行 |
-| `MECH_DEBUG` | **websocket 闸门**：`debug_spawn` / `debug_god` / `debug_tp` / `debug_hurt` / `debug_trees` / `debug_restart` 与设置面板的 DEBUG 区块。跟日志级别无关 |
+| `MECH_DEBUG` | **调试消息的闸门**（消息经代理直通到服务器的 websocket）：`debug_spawn` / `debug_god` / `debug_tp` / `debug_hurt` / `debug_trees` / `debug_restart` 与设置面板的 DEBUG 区块。跟日志级别无关 |
 
 `dev.sh` 每次都以 `MECH_LOG_LEVEL=INFO` 起服，所以**武器级的一行正常跑一条都不写**。要读的时候
 明确开：
@@ -382,17 +400,23 @@ MECH_LOG_LEVEL=DEBUG MECH_SEED=7 ./dotnet.sh run -- --check drone | grep "after 
 一次 20 分钟的脚本跑曾写过 693 行 / 148 KB，其中 95 % 是引信那一行。
 Microsoft 自己的日志全被过滤掉，文件保持可读。
 
-`INFO` 是默认级别下**一直写着**的两类行，各自一种：
+`INFO` 是默认级别下**一直写着**的三类行，各自一种：
 
 | 行 | 什么时候 | 举例 |
 | --- | --- | --- |
 | `mech.feed: <击杀者> killed <被击杀者> with <武器> from <千米> away` | 每次进入 `GET /events/kills` 的击杀（至少一端是玩家），一条一行，**不需要有订阅者** | `mech.feed: Char Aznable[bot] killed jack with saclos from 2.6 km away` |
 | `mech.main: Perf stats: TPS: <n> Unit count: Mech: …, APC: …, Rifleman: …, Loitering munition: …` | 每 60 s 一次（`Server.PERF_S`），世界在跑的时候 | `Perf stats: TPS: 30.00 Unit count: Mech: 12, APC: 6, Rifleman: 24, Loitering munition: 0` |
+| `mech.main: Perf wire: Sessions: <n>, Held: <h>, Dropped: <d>` | 紧跟每条 `Perf stats`，世界在跑的时候 | `Perf wire: Sessions: 2, Held: 1, Dropped: 0` |
 
 击杀行的句式与 HUD 那行完全一致（`KillFeed.line`，武器的表名转小写、距离写成千米），
 所以终端与屏幕读到的是同一句话；`[bot]` 说明那一端是 AI 乘员。四类计数取自
 `world.units()` 与 `drone` 标签，残骸与尸体不算在内。空服务器是暂停的服务器，
 那一刻既不写击杀行、也不写 `Perf stats`。
+
+`Perf wire` 是同一分钟里线路对飞行员做了什么：`Sessions` 是这一分钟里连过的会话数（已断的
+也算），`Held` 是其中被帧时钟 hold 过至少一次的，`Dropped` 是 24 帧的发送队列拒绝的帧数。
+它只数服务器这一层。代理丢了多少快照写在代理自己的会话行里
+（[webtransport.md](webtransport.md) §5）；两层的份额相加，才是飞行员读到的 `LOSS`。
 
 ## 6. 沙箱与常设陷阱
 
@@ -402,6 +426,10 @@ Microsoft 自己的日志全被过滤掉，文件保持可读。
 * **绝不用 `nohup ... &`、`start-stop-daemon` 或任何后台作业起服务**：工具调用会挂在那个没关的
   管道上，进程随生它的沙箱一起死。要起就起在 tmux 会话里（`./dev.sh start`），然后用
   `./dev.sh status`、`curl http://127.0.0.1:8010/`、`tail /tmp/mech-server.log` 从外面读。
+* **浏览器从代理进**：`http://127.0.0.1:8010/` 能打开页面，但那一页连不上（会话开在页面的
+  源上，那里只有服务器）。先起代理，再从 `https://<host>:6802/`（靶场 `:6803`）进；自签证书
+  要配两个 Chromium 开关，无头 Chromium 要软件 WebGL 的开关，见
+  [webtransport.md](webtransport.md) §4.1 与 §6.4。
 * **`MECH_SEED` 只保证单线程可复现，不是基线**。一个线程做全部抽样时（`--check` 就是这种情形）
   一跑可重复；接上 socket 或某个 `run()` 被并行之后两次跑就不同。所以：
   **读量级、读判词、读曲线形状，不 diff 两次运行的具体数字**；验证靠的是量级和逐 tick 的

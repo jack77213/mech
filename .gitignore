@@ -29,3 +29,11 @@ obj/
 
 # nix: the wrappers' state (eval cache, tmp, resolved store paths - see nix.sh)
 .nix_tmp/
+
+# go: the WebTransport proxy (quic/). go.sh keeps Go's module cache and build
+# cache in .go_tmp/; `go.sh build` copies the client into quic/static/ for
+# go:embed and leaves the binary at the repo root.
+.go_tmp/
+/quic/static/*
+!/quic/static/.keep
+/mech-wt

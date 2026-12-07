@@ -5,7 +5,7 @@
 > 接起来、场景的局部坐标与放置约定，以及构建、图标、质量档这类"只影响画面"的常驻约定。
 > **代码**：`frontend/src/`（`core/`、`render/`、`app/`、`scene/`）、`frontend/scripts/`、
 > `frontend/webpack.config.js`
-> **核对**：1.53.0 / 2026-12-08
+> **核对**：1.54.2-webtransport / 2026-12-09
 
 ## 1. 构建与 `assets/`
 
@@ -31,6 +31,9 @@
   服务端在 `/` 与 `/static/*` 上发同一批文件。
 * 改前端**只需要重新打包**：静态文件按请求读盘，服务器不用重启；只有改后端才要
   `./dev.sh stop && ./dev.sh start`。
+* 代理把这份 `assets/` 编进二进制（`go:embed`；`./go.sh build` 先把它复制到 `quic/static/`）：
+  玩家拿到的是代理编进去的那一份，所以改前端之后代理也要重建，见
+  [webtransport.md](webtransport.md) §2。
 * **版本号从 `MechServer.csproj` 读**：`webpack.config.js` 打开那份工程文件，取它自己的
   `<Version>`（读不到就直接抛错，构建失败），作为 `templateParameters.version` 交给
   模板，`src/index.html` 打印成 `<p class="ver">v<%= version %></p>`。所以启动页上那个
@@ -61,7 +64,7 @@
 | 目录 | 职责 | 关键入口 |
 | --- | --- | --- |
 | `core/` | 共享数字与纯函数 | `config.js`（客户端常量）、`math.js`（`compose` / `composeInto` / `dirFrom`）、`fcs.js`（§11） |
-| `net/` | 二进制与 JSON 的解析、插值后的图 | `client.js`（`send` / `meta` / `entities` / `contacts` / `ack`）、`wire.js`、`rows.js`、`view.js`、`rounds.js`（弹丸的位姿预测） |
+| `net/` | 二进制与 JSON 的解析、插值后的图 | `client.js`（WebTransport 会话：`connect` / `send` / `meta` / `entities` / `contacts` / `ack`）、`wire.js`、`rows.js`、`view.js`、`rounds.js`（弹丸的位姿预测） |
 | `map/` | 地图数据与两条碰撞规则 | `field.js`（`MapData` / `heightAt`）、`solid.js`（弹）、`sight.js`（眼）、`predict.js`（客户端弹道预测）、`tiles.js`（地块词汇、树）、`paint.js` |
 | `audio/` | 声音图与声部 | `index.js`（`GameAudio`）、`graph.js`、`field.js`（声音场）、`cues.js`、`alarms.js` |
 | `render/` | 设备、场景图、各层 | `index.js`（`Renderer`、`ORDER`）、`instances.js`、`primitives.js`、`materials.js`、`ground.js`、`roads.js`、`props.js`、`sky.js`、`overlay.js`、`textures.js`、`camera.js`（§5、§7） |
@@ -278,3 +281,4 @@ OpenTTD 那种坡面才读得出来。远程序用 `uNear` 把补丁那块矩形
   [../product/hud/aim.md](../product/hud/aim.md)
 * 声音链路：[../product/systems/audio.md](../product/systems/audio.md)
 * 线上的帧格式与插值：[../product/systems/net.md](../product/systems/net.md)
+* 代理、会话与每种帧的载体：同目录 [webtransport.md](webtransport.md)

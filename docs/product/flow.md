@@ -5,7 +5,7 @@
 > **数值出处**：`Core/World.cs`（`reset_match`、每 tick 一帧）、`Modes/Mode.cs`
 > 的 `restart_respawn`、`Systems/Mortality.cs`（终局倒计时）、`Systems/Economy.cs`、
 > `frontend/src/app/boot.js`（启动页与部署）
-> **核对**：1.39.0 / 2026-11-20
+> **核对**：1.54.2-webtransport / 2026-12-09
 
 ## 1. 一条线看完
 
@@ -22,15 +22,17 @@
 
 ## 2. 启动：从打开页面到 READY
 
-1. 浏览器打开 `<host>:8010/`（靶场是 `:8011/`），打开即玩：身份只是进程内的一个 pid。
-2. 客户端立刻连服务器，启动页状态行读 `CONNECTING...`。
-3. WebSocket 建立后，服务器一次性发来初始化包：整张 16 km 地图加上全部数值定义
+1. 浏览器打开 `https://<host>:6802/`（靶场是 `:6803/`），打开即玩：身份只是进程内的一个 pid。
+2. 客户端立刻连服务器（与代理建立 WebTransport 会话），启动页状态行读 `CONNECTING...`。
+3. 会话建立后，服务器一次性发来初始化包：整张 16 km 地图加上全部数值定义
    （武器、单位、机甲几何、雷达常数、可买清单、调零档位）。这些数字之后不再变。
 4. 状态行改成 `LOADING 16 KM MAP...`（靶场是 `LOADING RANGE...`），客户端载入
    地形与小地图底图。
 5. 载入完毕读 `READY`，同一页上的大厅亮起。
 6. 任何一步失败，状态行读 `CONNECTION FAILED - IS THE SERVER RUNNING?`，
    左下角红字给出异常原文；`DEPLOY` 在失败状态下不生效。
+7. 浏览器没有 `WebTransport` 时，状态行读 `NO WEBTRANSPORT - THIS BROWSER CANNOT PLAY`，
+   `DEPLOY` 同样不生效。
 
 启动页与大厅的样子（标题、副标题、版本号、键位表、三行输入）见
 [hud/lobby.md](hud/lobby.md)。

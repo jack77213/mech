@@ -107,8 +107,9 @@ function sendInput(app) {
     // hot smoke: one pull per press, cleared as soon as it is on the wire
     q: app.shopOpen ? false : app.input.qPressed,
     // the newest server tick this client has seen: the frame clock reads it, and
-    // every binary frame echoes it back (that is what RTT is timed on).  `ack()`
-    // stamps the moment this value first goes out.
+    // every binary frame echoes it back (that is what RTT is timed on).  The
+    // client takes the value again as the input leaves and stamps that moment
+    // the first time a tick goes out (`Client.writeInputs`).
     st: app.net.ack(),
   };
   // the pilot's belief about the hull his cross has named - where his machine thinks

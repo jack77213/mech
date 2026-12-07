@@ -11,6 +11,16 @@
 
 ---
 
+## 2026-12-09 · 线路换成 WebTransport：丢包时跳一帧，不再僵住（1.54.2-webtransport）
+
+- **链路换了载体**：快照各走各的流、时钟块走 datagram，丢一个包只拖住那一帧；坏链路上代理只送
+  最新的快照，画面跳一帧再接下去。`LOSS` 仍是上一秒没拿到的快照比例。
+- **入口变了**：页面从代理的 `https://<host>:6802/`（靶场 `:6803`）打开；浏览器要有 `WebTransport`，
+  没有时大厅读 `NO WEBTRANSPORT - THIS BROWSER CANNOT PLAY`，`DEPLOY` 不生效。
+- 页面：[systems/net.md](systems/net.md) §1.1.1、§1.4、§2.3；[hud/lobby.md](hud/lobby.md)；[flow.md](flow.md) §2。
+
+---
+
 ## 2026-12-09 · 巡飞弹不再抖：位置发的是"运动变了多少"（1.54.2）
 
 - 1.54.0 的残差按"位移"发，而标尺是整个块每列一个：同一个弹丸块里 1080 m/s 的子弹把位置列的

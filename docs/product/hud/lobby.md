@@ -3,13 +3,13 @@
 > **读者**：玩家
 > **一句话**：进对局之前那一页长什么样，呼号与阵营怎么选，`DEPLOY` 之后发生什么。
 > **数值出处**：`frontend/src/index.html`（页面与键位表）、`frontend/src/app/boot.js`
-> （连接、大厅、部署）、`frontend/src/core/config.js` 的 `NAME_KEY`、
-> `frontend/webpack.config.js`（版本号注入）
-> **核对**：1.39.0 / 2026-11-20
+> （启动流程、大厅、部署）、`frontend/src/net/client.js`（连接）、
+> `frontend/src/core/config.js` 的 `NAME_KEY`、`frontend/webpack.config.js`（版本号注入）
+> **核对**：1.54.2-webtransport / 2026-12-09
 
 ## 1. 启动页是一个铺满窗口的页面
 
-打开 `<host>:8010/`（靶场 `:8011/`）看到的就是它：深色径向渐变底，自上而下依次是
+打开 `https://<host>:6802/`（靶场 `:6803/`）看到的就是它：深色径向渐变底，自上而下依次是
 
 | 区块 | 内容 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 键位表 | 两列十行，左边是键、右边是一句话说明 |
 | 大厅卡片 | `PILOT ID` 一行、`SIDE` 一行 |
 | 主按钮 | `DEPLOY` |
-| 状态行 | 连接进度：`CONNECTING...` → `LOADING 16 KM MAP...` → `READY` |
+| 状态行 | 连接进度：`CONNECTING...` → `LOADING 16 KM MAP...` → `READY`；浏览器没有 WebTransport 时读 `NO WEBTRANSPORT - THIS BROWSER CANNOT PLAY` |
 | 错误行 | 屏幕左下角红字，出现时才有 |
 
 靶场服务器把副标题换成
@@ -59,6 +59,8 @@
    部署，也不会免费重生。重生走死亡倒计时或调试消息 `respawn`。
 4. 连接失败时状态行读 `CONNECTION FAILED - IS THE SERVER RUNNING?`，`DEPLOY`
    没有反应，错误行给出异常原文（`BOOT ERROR:` / `ERROR:` / `REJECT:`）。
+5. 浏览器没有 `WebTransport` 时状态行读 `NO WEBTRANSPORT - THIS BROWSER CANNOT PLAY`，
+   `DEPLOY` 同样没有反应。
 
 大厅里选不了武器：机甲一律以标准双臂（左 30 mm 机炮 + 右无制导火箭巢）出生，
 换装是进对局后在基地的 `B` 面板里买卖，见 [panels.md](panels.md)。

@@ -8,6 +8,7 @@ lanes, two factions and physically flown projectiles.
 dev.sh                 # start / attach / stop the server (byobu / tmux)
 nix.sh  flake.nix      # the toolchain: dotnet, node, go, bubblewrap (flake.lock)
 dotnet.sh              # build / run helper (dotnet's own state in .dotnet_tmp/)
+go.sh                  # build / test helper for the proxy (Go's own state in .go_tmp/)
 MechServer.csproj      # the server; <Version> is the product version
 Program.cs             # entry point: --host / --port / --range / --check
 Ecs/                   # archetype ECS: an entity's component set is its type
@@ -29,6 +30,10 @@ frontend/              # webpack + three.js client
   src/map/             # client copy of terrain + identical ballistics
   src/scene/           # unit models built from primitives
   src/hud/             # crosshairs, lock box, module health, minimap
+quic/                  # WebTransport proxy (Go): the browser's only door
+  main.go              #   the two listeners, the certificate, the site
+  proxy.go             #   session: frames onto datagrams and streams, snapshot pacing
+  inflight.go          #   what the browser acknowledged, off the QUIC trace
 ```
 
 ## Install
@@ -44,7 +49,7 @@ absolute path:
 ./nix.sh build .#node --no-link  # one attribute, its store path printed
 ```
 
-`MECH_DOTNET`, `MECH_NODE_BIN` and `MECH_BWRAP_BIN` point a wrapper at a
+`MECH_DOTNET`, `MECH_NODE_BIN`, `MECH_BWRAP_BIN` and `MECH_GO` point a wrapper at a
 toolchain that is installed already (a system dotnet, a CI image).
 
 ### Without nix: .NET 10 on Ubuntu 26.04
@@ -109,15 +114,25 @@ or manually:
 cd frontend && npm install && npm run build && cd ..
 ./dotnet.sh run -- --port 8010                 # battle (16 km map)
 ./dotnet.sh run -- --port 8011 --range         # weapon range (4 km test map)
+
+# the proxy: HTTPS for the page, WebTransport for the wire, on one port
+./go.sh build                                  # embeds assets/ -> ./mech-wt
+./mech-wt --listen :6802 --upstream ws://127.0.0.1:8010/ws \
+           --cert fullchain.pem --key privkey.pem
 ```
 
-Everything runs through `./dotnet.sh` (see **Install** above) - a bare
-`dotnet build` is never needed.
+Everything runs through `./dotnet.sh` and `./go.sh` (see **Install** above) - a bare
+`dotnet build` is never needed.  Rebuild the proxy after rebuilding the client: the
+bundle it serves is the one embedded at `./go.sh build`.
 
-Then open <http://127.0.0.1:8010/>.  The lobby lets you pick a callsign, a side
+Then open <https://127.0.0.1:6802/> (the range is the same binary with `--listen :6803
+--upstream ws://127.0.0.1:8011/ws`).  The page needs a browser with `WebTransport`
+and a certificate it accepts; the lobby reads `NO WEBTRANSPORT - THIS BROWSER CANNOT
+PLAY` without one (docs/dev/webtransport.md).  The lobby lets you pick a callsign, a side
 (RED / BLUE / AUTO) and the weapon in each arm before you hit **DEPLOY**.
 
-`MECH_DEBUG=1` (set by `dev.sh`) enables websocket development helpers:
+`MECH_DEBUG=1` (set by `dev.sh`) enables the development helpers, which reach the
+server through the proxy:
 
 ```jsonc
 {"t":"debug_spawn","etype":3,"dist":800,"angle":0}   // drop a unit in front of you
