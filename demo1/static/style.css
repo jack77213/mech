@@ -1,0 +1,122 @@
+:root {
+  color-scheme: light dark;
+  --pass: #1a7f37;
+  --fail: #c62828;
+  --skip: #6b7280;
+  --info: #0b57d0;
+  --line: #d0d7de;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pass: #3fb950;
+    --fail: #f85149;
+    --skip: #9aa4ae;
+    --info: #6ea8fe;
+    --line: #30363d;
+  }
+}
+
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 72rem;
+  font: 15px/1.5 system-ui, "Noto Sans CJK SC", sans-serif;
+}
+
+header p,
+.summary {
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.summary p {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.summary ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+#results {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  font-size: 0.85rem;
+  color: var(--skip);
+}
+
+tr.group td {
+  padding-top: 1.1rem;
+  font-weight: 600;
+}
+
+td:nth-child(3) {
+  overflow-wrap: anywhere;
+}
+
+td:nth-child(4) {
+  min-width: 14rem;
+  font: 13px/1.45 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-block;
+  min-width: 3.5em;
+  text-align: center;
+  border-radius: 999px;
+  padding: 0 0.5em;
+  font-size: 0.85rem;
+}
+
+.pass { color: var(--pass); }
+.fail { color: var(--fail); }
+.skip { color: var(--skip); }
+.info { color: var(--info); }
+
+.pending {
+  color: var(--skip);
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  to { opacity: 0.35; }
+}
+
+footer {
+  margin-top: 1rem;
+}
+
+button {
+  padding: 0.4rem 1rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: progress;
+}
