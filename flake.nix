@@ -6,6 +6,7 @@
   #
   #   ./nix.sh build .#dotnet --no-link        one tool, by attribute
   #   ./nix.sh develop                         a shell with all of them
+  #   ./nix.sh build .#mech --no-link         the game: MechServer and mech-wt in one closure
   #
   # The wrappers (`dotnet.sh`, `npm.sh`, `run_tests.sh`, `dev.sh`) resolve the
   # one attribute they need, so `npm.sh` never builds the SDK.
@@ -28,7 +29,15 @@
       };
     in
     {
-      packages = each (pkgs: nixpkgs.lib.mapAttrs (_: tool: tool pkgs) tools);
+      packages = each (pkgs:
+        (nixpkgs.lib.mapAttrs (_: tool: tool pkgs) tools)
+        // {
+          # nix/mech.nix builds the game with the wrappers' tools (`buildGoModule` carries `pkgs.go`)
+          mech = pkgs.callPackage ./nix/mech.nix {
+            dotnet-sdk_10 = tools.dotnet pkgs;
+            nodejs_26 = tools.node pkgs;
+          };
+        });
 
       devShells = each (pkgs: {
         default = pkgs.mkShell {

@@ -4,7 +4,7 @@
 > **一句话**：浏览器经一个 Go 代理（`quic/`，产物 `mech-wt`）用 WebTransport 连到 C# 服务器；
 > 本页讲怎么把它建出来、跑起来、验证通过，以及上线要满足的条件。
 > **代码**：`quic/`（`main.go` 监听与站点、`proxy.go` 会话与快照策略、`inflight.go` 在途记账）、
-> `go.sh`、`frontend/src/net/client.js`
+> `go.sh`、`nix/mech.nix`（closure）、`frontend/src/net/client.js`
 > **核对**：1.54.2-webtransport / 2026-12-09
 
 帧怎么走、快照何时丢、`LOSS` 怎么算，归 [../product/systems/net.md](../product/systems/net.md)；
@@ -51,6 +51,20 @@ C# 服务器（Net/Server.cs 的 ws_endpoint 与 kill_stream_endpoint）
   代理，代理发出去的仍是旧 bundle；只重建代理、不重建客户端，代理会把上一次的 bundle 发给
   浏览器。改了 `frontend/` 之后两条命令都要跑。
 * `./mech-wt` 在仓库根（已 gitignore）。
+
+### 2.1 一个 closure
+
+```bash
+./nix.sh build .#mech     # -> result/bin/MechServer、result/bin/mech-wt
+```
+
+`nix/mech.nix` 把服务器、代理（内含客户端）和服务器要用的 .NET 运行时打成一个 closure，
+产物是 `./result`（已 gitignore）。三个 derivation 出自同一棵树，各自用 `dev.sh`、`go.sh`、
+`dotnet.sh` 从 `flake.nix` 取的同一个工具构建；代理模块的测试（§6.1）在构建里跑。
+`result` 引用的路径全在 nix store 里，所以能放下这个 closure 的机器只需要 nix。
+
+`frontend/package-lock.json` 或 `quic/go.sum` 变动后，构建以哈希不符收尾：把报错里 `got:`
+的值填回 `nix/mech.nix` 的 `npmDepsHash`、`vendorHash`，再构建一次。
 
 ## 3. 运行
 
@@ -190,34 +204,45 @@ openssl x509 -in cert.pem -pubkey -noout \
 
 ## 7. 部署（NixOS）
 
-1.54.2-webtransport 落地的是代码与这份清单；上线动作（证书、防火墙、域名解析、单元文件装到目标机）尚未执行。
+1.54.2-webtransport 落地的是代码、closure 与这份清单；上线动作（证书、防火墙、域名解析、单元装到目标机）尚未执行。
 
 | 事项 | 要求 |
 | --- | --- |
-| 进程 | 两个进程同一台机器；服务器监听 loopback，代理监听公网 |
+| 产物 | `./nix.sh build .#mech` 的 `result`（§2.1）；`nix copy --to ssh://<host> ./result` 把整个 closure 送到目标机 |
+| 进程 | 两个进程同一台机器，由单元直接启动：`MechServer --host 127.0.0.1 --port 8010`（`Program.cs` 的默认值是 `0.0.0.0`，所以 `--host` 写明）与 `mech-wt --listen :6802`；`dev.sh` 设的 `MECH_DEBUG` 解锁调试消息并关掉空服暂停，属于开发环境 |
 | 端口 | `:6802`（靶场 `:6803`），TCP 与 UDP 同时放行；1023 以上，不需要 `CAP_NET_BIND_SERVICE` |
 | 证书 | 证书链与私钥放文件（如 `/etc/mech-wt/fullchain.pem`、`/etc/mech-wt/privkey.pem`），续期后 `SIGHUP` |
 | UDP 空闲超时 | 代理每 20 s 发一次 QUIC keepalive，低于 NixOS 默认的 `nf_conntrack_udp_timeout`（30 s）；会话开着时代理本身每秒 30 帧，keepalive 管的是浏览器一侧静默的时刻 |
 | 关闭 | `SIGTERM` 关两路监听；每个会话随之结束并关掉自己的 websocket，服务器把飞行员清出场 |
 | 回滚 | 代理是部署的一部分：回滚等于换回不经代理的客户端与部署 |
-| 同源 | bundle 与代理同一个 commit（§2） |
+| 同源 | closure 里的服务器、代理、bundle 出自同一棵树（§2.1） |
 
-单元文件的形态（路径按目标机改；`ExecReload` 即 §4 的 `SIGHUP`）：
+单元的形态（NixOS 模块；`mech` 是本 flake 的 `packages.<system>.mech`，证书路径按目标机改；
+`ExecReload` 即 §4 的 `SIGHUP`）：
 
-```ini
-[Unit]
-Description=MECH WebTransport proxy
-After=network-online.target mech.service
-Wants=mech.service
+```nix
+systemd.services.mech = {
+  wantedBy = [ "multi-user.target" ];
+  serviceConfig = {
+    ExecStart = "${mech}/bin/MechServer --host 127.0.0.1 --port 8010";
+    Restart = "on-failure";
+  };
+};
 
-[Service]
-ExecStart=/opt/mech/mech-wt --listen :6802 --upstream ws://127.0.0.1:8010/ws \
-          --cert /etc/mech-wt/fullchain.pem --key /etc/mech-wt/privkey.pem
-ExecReload=/bin/kill -HUP $MAINPID
-Restart=on-failure
+systemd.services.mech-wt = {
+  wantedBy = [ "multi-user.target" ];
+  after = [ "mech.service" ];
+  serviceConfig = {
+    ExecStart =
+      "${mech}/bin/mech-wt --listen :6802 --upstream ws://127.0.0.1:8010/ws "
+      + "--cert /etc/mech-wt/fullchain.pem --key /etc/mech-wt/privkey.pem";
+    ExecReload = "${pkgs.util-linux}/bin/kill -HUP $MAINPID";
+    Restart = "on-failure";
+  };
+};
 
-[Install]
-WantedBy=multi-user.target
+networking.firewall.allowedTCPPorts = [ 6802 ];
+networking.firewall.allowedUDPPorts = [ 6802 ];
 ```
 
 ## 8. 陷阱

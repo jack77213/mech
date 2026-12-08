@@ -37,3 +37,6 @@ obj/
 /quic/static/*
 !/quic/static/.keep
 /mech-wt
+
+# `./nix.sh build .#mech` links the closure here
+/result
