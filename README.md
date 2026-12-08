@@ -7,6 +7,7 @@ lanes, two factions and physically flown projectiles.
 ```
 dev.sh                 # start / attach / stop the server (byobu / tmux)
 nix.sh  flake.nix      # the toolchain: dotnet, node, go, bubblewrap (flake.lock)
+nix/mech.nix           # the game as one nix closure: MechServer, mech-wt, the .NET runtime
 dotnet.sh              # build / run helper (dotnet's own state in .dotnet_tmp/)
 go.sh                  # build / test helper for the proxy (Go's own state in .go_tmp/)
 MechServer.csproj      # the server; <Version> is the product version
@@ -119,6 +120,7 @@ cd frontend && npm install && npm run build && cd ..
 ./go.sh build                                  # embeds assets/ -> ./mech-wt
 ./mech-wt --listen :6802 --upstream ws://127.0.0.1:8010/ws \
            --cert fullchain.pem --key privkey.pem
+./nix.sh build .#mech                          # or both as one nix closure -> result/bin/{MechServer,mech-wt}
 ```
 
 Everything runs through `./dotnet.sh` and `./go.sh` (see **Install** above) - a bare

@@ -10,6 +10,7 @@
 ./go.sh build                                    # assets/ -> quic/static/，再 go build -> ./mech-wt
 ./go.sh test                                     # 代理的测试（WebTransport 客户端对一个假上游）
 ./go.sh vet
+./nix.sh build .#mech                            # 服务器 + 代理 + 客户端 -> ./result（nix/mech.nix，一个 closure）
 
 # 战斗：代理在 :6802，上游是 :8010 的 websocket
 ./mech-wt --listen :6802 --upstream ws://127.0.0.1:8010/ws \

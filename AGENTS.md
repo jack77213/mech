@@ -59,6 +59,7 @@ C#（.NET 10）原型（archetype）ECS 服务器、WebGL2 客户端、16 km 见
 ./dev.sh build                   # 上面两条 npm 命令的快捷方式
 ./go.sh build                     # 代理 -> ./mech-wt；先把 assets/ 复制进 quic/static/，再编进去
 ./go.sh test                      # 代理的测试（真的 QUIC 监听、假的上游）
+./nix.sh build .#mech             # 服务器 + 代理 + 客户端 -> ./result，一个 nix closure（nix/mech.nix）
 ```
 
 服务器一律通过 `./dotnet.sh` 构建：该脚本将 CLI home、NuGet 缓存、
@@ -182,6 +183,7 @@ HUD 相同，`KillFeed.line`），每 60 s 写一对 `Perf stats: TPS: … Unit 
 
 ```
 dev.sh  dotnet.sh  npm.sh  go.sh  nix.sh  run_tests.sh  flake.nix（工具链）
+nix/mech.nix（MechServer 与 mech-wt 的一个 closure）
 MechServer.csproj（<Version>）  Program.cs（--check）
 Ecs/        Ecs.cs（原型存储）      Components.cs（全部组件）
 Core/       Defs.cs（类型、武器、常量）   World.cs（玩家、tick、生成）
