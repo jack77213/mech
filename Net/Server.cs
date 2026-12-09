@@ -919,9 +919,12 @@ public static class Server
     // ------------------------------------------------------------------
     private static void handle(Player pl, Client client, JsonElement msg)
     {
-        // anything he says is a heartbeat: the frame clock reads this
-        client.heard = System.Diagnostics.Stopwatch.GetTimestamp();
-        switch (str(msg, "t", ""))
+        string type = str(msg, "t", "");
+        // a resync is not the pilot talking: the proxy sends one on its own, at
+        // the moment his path has gone quiet, so the frame clock must not read it
+        // as his heartbeat (`observe`)
+        if (type != "resync") client.heard = System.Diagnostics.Stopwatch.GetTimestamp();
+        switch (type)
         {
             case "in":
             {
@@ -956,6 +959,13 @@ public static class Server
                 pl.name = trunc(str(msg, "name", pl.name), 16);
                 break;
             }
+            case "resync":
+                // a snapshot this pilot never decoded - the proxy dropped it, or
+                // his client left one out - leaves his rows wherever his last
+                // decoded frame put them. The next frame is measured against what
+                // he holds, so it is whole rows
+                client.view.resync();
+                break;
             case "join":
             {
                 // lobby: callsign and side.  The machine always comes out on the

@@ -245,6 +245,17 @@ class FakeTransport {
       },
     }));
   }
+
+  // pushResetStream feeds the start of a stream and then fails it, the way the
+  // proxy leaves a snapshot it reset (`session.flush` in `quic/proxy.go`).
+  pushResetStream(chunks) {
+    this.inStreamsCtrl.enqueue(new ReadableStream({
+      start: (c) => {
+        for (const chunk of chunks) c.enqueue(chunk);
+        setTimeout(() => c.error(new Error('the stream was reset')), 0);
+      },
+    }));
+  }
 }
 
 function session(t) {
@@ -258,6 +269,9 @@ function session(t) {
 
 // what the session has had time to read
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// the messages the client put on streams of its own, decoded
+const asked = (transport) => transport.outStreams.map((chunks) => decoder.decode(chunks[0]));
 
 test('init datalink is optional and only the value 1 enables decoding', async (t) => {
   for (const [payload, expected] of [[{ t: 'init' }, false], [{ t: 'init', datalink: 1 }, true]]) {
@@ -275,7 +289,7 @@ test('a session that ends before init is a connection that failed', async (t) =>
   await assert.rejects(connected, /session over/);
 });
 
-test('what is older than the last snapshot applied is left out, and so is everything before init', async (t) => {
+test('what is older than the last snapshot applied is left out, and so is everything before init; each one left out is reported', async (t) => {
   const { transport, client, connected } = session(t);
   await Promise.resolve();
   // a frame can be there before `init` is
@@ -283,9 +297,15 @@ test('what is older than the last snapshot applied is left out, and so is everyt
   await settle();
   assert.equal(client.ready, false);
   assert.equal(client.view.entities.size, 0);
+  assert.deepEqual(asked(transport), []); // nothing is said before `init`
 
   transport.pushStream(textStream([{ t: 'init', datalink: 1 }]), true);
   await connected;
+  await settle();
+  // the one that came before `init` is reported once `init` is in: the rows of
+  // every later frame are measured against frames this client never applied
+  assert.deepEqual(asked(transport), ['{"t":"resync"}']);
+
   transport.pushStream(frameStream(snapshot({ tick: 32, mech: [{ id: 10 }] })));
   await settle();
   assert.equal(client.tick, 32);
@@ -300,13 +320,38 @@ test('what is older than the last snapshot applied is left out, and so is everyt
   assert.equal(client.tick, 33);
   assert.equal(client.view.seq, 1);
   assert.equal(client.view.entities.has(11), false);
+  // the newer one was measured against it: that is reported too
+  assert.deepEqual(asked(transport), ['{"t":"resync"}', '{"t":"resync"}']);
 
-  // one newer than a clock block already applied still goes in
+  // one newer than a clock block already applied still goes in, and nothing is
+  // said for it
   transport.pushStream(frameStream(snapshot({ tick: 34, mech: [{ id: 12 }] })));
   await settle();
   assert.equal(client.tick, 34);
   assert.equal(client.view.entities.has(12), true);
   assert.equal(client.view.entities.has(10), false);
+  assert.deepEqual(asked(transport), ['{"t":"resync"}', '{"t":"resync"}']);
+});
+
+test('a stream the proxy reset is no frame: its bytes stay out and the tick stays where it was', async (t) => {
+  const { transport, client, connected } = session(t);
+  await Promise.resolve();
+  transport.pushStream(textStream([{ t: 'init', datalink: 1 }]), true);
+  await connected;
+  // the proxy resets a snapshot that owes more bytes than the frame waiting
+  // behind it: half of it has arrived when the stream fails
+  const [tag, bytes] = frameStream(snapshot({ tick: 30, mech: [{ id: 10 }] }));
+  transport.pushResetStream([tag, bytes.subarray(0, bytes.byteLength / 2)]);
+  await settle();
+  assert.equal(client.lastSnap, -1);
+  assert.equal(client.view.seq, 0);
+  assert.equal(client.view.entities.size, 0);
+
+  // the next frame arrives whole and goes in
+  transport.pushStream(frameStream(snapshot({ tick: 32, mech: [{ id: 10 }] })));
+  await settle();
+  assert.equal(client.lastSnap, 32);
+  assert.equal(client.view.entities.has(10), true);
 });
 
 test('the input is a datagram, stamped and repeating the smoke edge as it leaves; the rest ride streams', async (t) => {
