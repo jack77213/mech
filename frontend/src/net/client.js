@@ -74,6 +74,7 @@ export class Client {
     this.inputWaiting = null;   // ...and the newest input held until it does
     this.inputsDead = false;    // the datagram writer failed: the session is over
     this.smokeLeft = 0;         // inputs still to send the smoke edge on
+    this.leftOut = false;       // a snapshot came before `init` could be applied
   }
 
   // The picture, by the names the rest of the client already reads.
@@ -149,6 +150,13 @@ export class Client {
       .catch(() => { /* the session ended: `closed` has let the client off the wire */ });
   }
 
+  // resync tells the server a snapshot it built was never applied here, so the
+  // rows its next one is measured against are not what this client holds: the
+  // server sends whole rows next (`Net/Server.cs`, `SnapshotView.resync`).
+  resync() {
+    this.send({ t: 'resync' });
+  }
+
   // writeInput hands one input to the datagram writer. An input carries the
   // tick of the moment it leaves, and a tick is timestamped the first time it
   // leaves: that is when its round trip starts, whatever held the input back.
@@ -209,15 +217,18 @@ export class Client {
     else if (tag === STREAM_FRAME) await this.readFrame(reader, rest);
   }
 
-  // readFrame collects one binary frame, which ends with its stream.
+  // readFrame collects one binary frame, which ends with its stream. A stream
+  // the proxy reset carried no frame: that snapshot was dropped, and the proxy
+  // has told the server, so the bytes that did arrive stay with the stream.
   async readFrame(reader, head) {
     const parts = [head];
     let size = head.byteLength;
     for (;;) {
-      const { value, done } = await reader.read().catch(() => ({ done: true }));
-      if (done) break;
-      parts.push(value);
-      size += value.byteLength;
+      const next = await reader.read().catch(() => null);
+      if (next === null) return;
+      if (next.done) break;
+      parts.push(next.value);
+      size += next.value.byteLength;
     }
     const buf = new Uint8Array(size);
     let at = 0;
@@ -275,6 +286,13 @@ export class Client {
       // ordinary direct-only rows.
       this.view.datalink = msg.datalink === 1;
       this.ready = true;
+      // a snapshot that came before this was left out: its rows, and the rows of
+      // every frame behind it, are measured against frames this client never
+      // applied
+      if (this.leftOut) {
+        this.leftOut = false;
+        this.resync();
+      }
       if (this.opened) {
         const opened = this.opened;
         this.opened = null;
@@ -293,20 +311,31 @@ export class Client {
   // One binary frame, whichever way it arrived. A datagram can be there before
   // `init` is. A snapshot rides a stream of its own and may complete behind a
   // newer one; a clock block rides a datagram and may land behind either. What
-  // is older than what was applied last is left out.
+  // is older than what was applied last is left out, and a snapshot left out is
+  // reported (`resync`): the rows of every later frame are measured against it.
   _frame(view) {
     // a datagram and a stream both hand over a typed array; the frames are
     // decoded off the buffer behind it
     let buf = view.buffer;
     if (view.byteOffset !== 0 || buf.byteLength !== view.byteLength) buf = view.slice().buffer;
-    if (!this.ready || buf.byteLength < CLOCK) return;
+    if (buf.byteLength < CLOCK) return;
+    if (!this.ready) {
+      if (!isFxFrame(buf) && !isPingFrame(buf)) this.leftOut = true;
+      return;
+    }
     if (isFxFrame(buf)) {
       const evs = decodeFx(buf);
       if (this.onFx) this.onFx(evs);
       return;
     }
     const tick = setBuffer(buf).getUint32(4, true);
-    if (isPingFrame(buf) ? tick < this.tick : tick <= this.lastSnap) return;
+    const ping = isPingFrame(buf);
+    if (ping ? tick < this.tick : tick <= this.lastSnap) {
+      // the snapshot of an earlier tick completed behind a newer one, whose
+      // rows were measured against it
+      if (!ping) this.resync();
+      return;
+    }
     this._snapshot(buf);
   }
 

@@ -29,6 +29,10 @@ C# 服务器（Net/Server.cs 的 ws_endpoint 与 kill_stream_endpoint）
 代理是对外的唯一入口，服务器的端口只留在 loopback 上。两者必须同机（或同一网络命名空间）：
 代理对上行的直通、服务器靠 `st` 量出来的滞后，都以这一段 loopback 没有排队为前提。
 
+上行有一种消息不是浏览器的：代理每丢一帧快照，就给服务器写一条 `{"t":"resync"}`，下一帧
+快照因此是整行（[../product/systems/net.md](../product/systems/net.md) §1.3.2）。它不是飞行员在
+说话，服务器不拿它当心跳。
+
 服务器自己的 `http://127.0.0.1:8010/` 仍能打开页面，但那一页连不上：会话开在页面的源上，
 那里只有服务器，而服务器只在 `ws://.../ws` 上说话。
 
@@ -132,13 +136,14 @@ openssl x509 -in cert.pem -pubkey -noout \
 
 ```
 2026-12-07 17:00:14,827 INFO mech.wt: session 3 from [::1]:58925 open
-2026-12-07 17:00:52,204 INFO mech.wt: session 3 closed, the browser closed the session, 37.379s open: 339 snapshots, 0 dropped (0 reset), 916 datagrams, 273 texts, 395 messages from the browser
+2026-12-07 17:00:52,204 INFO mech.wt: session 3 closed, the browser closed the session, 37.379s open: 339 snapshots, 0 dropped (0 reset), 0 resyncs, 916 datagrams, 273 texts, 395 messages from the browser
 ```
 
 | 字段 | 读法 |
 | --- | --- |
 | `snapshots` | 交到快照流上的帧数 |
 | `dropped (reset)` | 飞行员没拿到的快照：在槽位里被更新的一帧替换的，括号里是其中在流上被重置的 |
+| `resyncs` | 代理为丢掉的快照发给服务器的 `resync`（§1），每丢一帧一条，与 `dropped` 相等 |
 | `datagrams` | 时钟块与装得下的 fx |
 | `texts` | 文本通道上的 JSON 消息 |
 | `messages from the browser` | 直通给服务器的上行消息（datagram 与流都在内） |
@@ -157,11 +162,14 @@ openssl x509 -in cert.pem -pubkey -noout \
 * 上行的 datagram 与流逐条到达上游，顺序与内容不变；
 * 浏览器不回确认时，一串快照里只有第一帧与最新一帧上线，`loss` 按 1 s 窗口报出来，
   浏览器重新回确认后槽位里的那帧随即发出；
+* 丢掉的每一帧快照——槽位里让位的、流上被重置的——上游都收到一条 `{"t":"resync"}`，送出去的
+  帧一条也不发；
 * 会话一关，上游的 websocket 随之关闭；
 * 页面、静态文件的 `Cache-Control` 与 `/events/kills` 的逐事件转发。
 
 客户端那一半在 `./run_tests.sh js`（`tests/frontend/datalink/net.test.mjs`）：流的分帧、
-`init` 之前与乱序到达的帧被放过、输入 datagram 的打戳与热烟边沿连发。
+`init` 之前与乱序到达的帧被放过并报给服务器、被重置的流不成帧、输入 datagram 的打戳与热烟
+边沿连发。
 
 ### 6.2 靶场手测
 

@@ -628,8 +628,13 @@ func TestSessionCarriesTheWire(t *testing.T) {
 	for i := uint32(16); i < 25; i++ {
 		up.send(t, websocket.BinaryMessage, snapshotFrame(i, 4000))
 	}
-	// each of them replaced the last one waiting: 8 of a window's 15 snapshots were dropped
+	// each of them replaced the last one waiting: 8 of a window's 15 snapshots were dropped,
+	// and each of the eight is the proxy asking the server for whole rows next
 	quiet(t, b.frames, "a snapshot")
+	for range 8 {
+		equal(t, recv(t, up.got, "the resync a dropped snapshot asks for"),
+			[]byte(resyncMessage), "the proxy's own message")
+	}
 	const dropped = uint16(10000 * 8 / snapsPerWindow)
 
 	// clock sends `n` clock blocks and reads what each says in `loss`: `before`
@@ -673,7 +678,71 @@ func TestSessionCarriesTheWire(t *testing.T) {
 	}
 	// and the session's line says what became of its snapshots
 	deadline := time.Now().Add(10 * time.Second)
-	for !strings.Contains(log.String(), "15 snapshots, 8 dropped (0 reset)") {
+	for !strings.Contains(log.String(), "15 snapshots, 8 dropped (0 reset), 8 resyncs") {
+		if time.Now().After(deadline) {
+			t.Fatalf("no session line with the tally; the log reads:\n%s", log)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A snapshot the proxy drops was built by the server, and the server's rows
+// are measured against the frame before them: unless it is told, every frame it
+// builds next is a delta against a state the pilot does not hold. Both ways of
+// dropping tell it - a reset, and a waiting frame giving way to a newer one -
+// and a snapshot that goes out tells nothing.
+func TestADroppedSnapshotAsksTheServerForWholeRows(t *testing.T) {
+	log := &syncBuffer{}
+	std.SetOutput(log)
+	t.Cleanup(func() { std.SetOutput(os.Stdout) })
+
+	up := newUpstream(t)
+	b := openBrowser(t, startProxy(t, up.url))
+	resync := []byte(resyncMessage)
+
+	// the browser acknowledges nothing from here on
+	b.gate.shut.Store(true)
+	up.send(t, websocket.BinaryMessage, snapshotFrame(1, 40_000))
+	if got := tickOf(recv(t, b.frames, "the first snapshot")); got != 1 {
+		t.Fatalf("the first snapshot is tick %d, want 1", got)
+	}
+	time.Sleep(200 * time.Millisecond) // it is on the wire, and nothing acknowledges it
+
+	// a smaller frame behind it lands sooner: the one on the wire is reset
+	up.send(t, websocket.BinaryMessage, snapshotFrame(2, 3000))
+	equal(t, recv(t, up.got, "the resync a reset asks for"), resync, "the proxy's own message")
+	if got := tickOf(recv(t, b.frames, "the snapshot behind the reset")); got != 2 {
+		t.Fatalf("the snapshot behind the reset is tick %d, want 2", got)
+	}
+	time.Sleep(200 * time.Millisecond)
+
+	// one more of that size fits beside it
+	up.send(t, websocket.BinaryMessage, snapshotFrame(3, 3000))
+	if got := tickOf(recv(t, b.frames, "the third snapshot")); got != 3 {
+		t.Fatalf("the third snapshot is tick %d, want 3", got)
+	}
+	time.Sleep(200 * time.Millisecond)
+
+	// a third does not: it waits, and each frame behind it takes its place
+	up.send(t, websocket.BinaryMessage, snapshotFrame(4, 3000))
+	up.send(t, websocket.BinaryMessage, snapshotFrame(5, 3000))
+	up.send(t, websocket.BinaryMessage, snapshotFrame(6, 3000))
+	equal(t, recv(t, up.got, "the resync for the frame 5 replaced"), resync, "the proxy's own message")
+	equal(t, recv(t, up.got, "the resync for the frame 6 replaced"), resync, "the proxy's own message")
+	quiet(t, b.frames, "a snapshot")
+
+	// the browser is heard again: the newest one goes, and nothing is asked for it
+	b.gate.shut.Store(false)
+	if got := tickOf(recv(t, b.frames, "the newest snapshot")); got != 6 {
+		t.Fatalf("the snapshot that went out is tick %d, want the newest (6)", got)
+	}
+	quiet(t, b.frames, "another snapshot")
+	quiet(t, up.got, "a resync")
+
+	// and the session's line counts the two ways of dropping and what each asked
+	b.sess.CloseWithError(0, "test over")
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(log.String(), "4 snapshots, 3 dropped (1 reset), 3 resyncs") {
 		if time.Now().After(deadline) {
 			t.Fatalf("no session line with the tally; the log reads:\n%s", log)
 		}

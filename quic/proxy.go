@@ -173,6 +173,7 @@ func sameOrigin(r *http.Request) bool {
 // tally is a session's count, for the line it closes on.
 type tally struct {
 	snapshots, dropped, resets int
+	resyncs                    int
 	datagrams, texts, messages int
 }
 
@@ -182,7 +183,8 @@ type tally struct {
 // long-lived stream, every snapshot on a stream of its own, the clock block as
 // a datagram, the round events as a datagram when one carries them. Upstream,
 // every datagram and every stream of the browser is one websocket text message,
-// byte for byte, in the order they arrive.
+// byte for byte, in the order they arrive; the one message of the proxy's own is
+// `resyncMessage`, once per snapshot it drops.
 type session struct {
 	id   uint64
 	p    *proxy
@@ -272,9 +274,9 @@ func (s *session) finish(reason string) {
 		t := s.tally
 		s.mu.Unlock()
 		info("session %d closed, %s, %s open: %d snapshots, %d dropped (%d reset), "+
-			"%d datagrams, %d texts, %d messages from the browser",
+			"%d resyncs, %d datagrams, %d texts, %d messages from the browser",
 			s.id, reason, time.Since(s.opened).Round(time.Millisecond),
-			t.snapshots, t.dropped, t.resets, t.datagrams, t.texts, t.messages)
+			t.snapshots, t.dropped, t.resets, t.resyncs, t.datagrams, t.texts, t.messages)
 	})
 }
 
@@ -304,7 +306,9 @@ func (s *session) readUpstream() {
 		switch {
 		case len(b) >= clockBytes && magic(b) == magicSnapshot:
 			s.addLoss(b)
-			s.offer(b)
+			if s.offer(b) {
+				s.resync()
+			}
 		case len(b) >= clockBytes && magic(b) == magicClock:
 			s.addLoss(b)
 			if s.sess.SendDatagram(b) == nil {
@@ -398,19 +402,22 @@ func (s *session) sendFrame(b []byte) {
 // snapshots: the newest one wins, within a budget of unacknowledged bytes
 // ------------------------------------------------------------------
 
-// offer puts a snapshot in the slot. The snapshot waiting there is dropped: it
-// is not the newest one any more.
-func (s *session) offer(b []byte) {
+// offer puts a snapshot in the slot and says whether the one waiting there was
+// dropped for it: it is not the newest one any more.
+func (s *session) offer(b []byte) bool {
 	s.mu.Lock()
-	if s.slot != nil {
+	dropped := s.slot != nil
+	if dropped {
 		s.drop()
 	}
 	s.slot = b
 	s.mu.Unlock()
 	s.poke()
+	return dropped
 }
 
-// drop counts a snapshot the pilot will not see. Called with `mu` held.
+// drop counts a snapshot the pilot will not see. Called with `mu` held; the
+// caller reports it to the server (`resync`).
 func (s *session) drop() {
 	s.tally.dropped++
 	s.meter.drop()
@@ -433,7 +440,9 @@ func (s *session) pump() {
 			return
 		case <-s.wake:
 		}
-		s.flush()
+		if s.flush() > 0 {
+			s.resync()
+		}
 	}
 }
 
@@ -446,9 +455,12 @@ func (s *session) pump() {
 // the wire that still needs more bytes than the whole one waiting is reset:
 // the waiting one is newer and lands sooner. With nothing on the wire the slot
 // always goes, however large it is: a snapshot is never refused for its size.
-func (s *session) flush() {
+//
+// It returns how many snapshots on the wire it reset.
+func (s *session) flush() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	resets := 0
 	s.streams = slices.DeleteFunc(s.streams, func(sn *snapshot) bool { return s.acc.done(sn.id) })
 	for s.slot != nil {
 		if len(s.streams) > 0 {
@@ -459,15 +471,17 @@ func (s *session) flush() {
 				s.streams = s.streams[1:]
 				s.drop()
 				s.tally.resets++
+				resets++
 				continue
 			}
 			if s.unacked()+int64(len(s.slot)) > budget {
-				return // the browser has to acknowledge some of it first
+				return resets // the browser has to acknowledge some of it first
 			}
 		}
 		s.start(s.slot)
 		s.slot = nil
 	}
+	return resets
 }
 
 // unacked is the snapshot bytes on the wire the browser has not acknowledged.
@@ -504,19 +518,41 @@ func (s *session) start(b []byte) {
 }
 
 // ------------------------------------------------------------------
-// upstream: the browser's messages, byte for byte
+// upstream: the browser's messages, byte for byte, and the proxy's own one
 // ------------------------------------------------------------------
+
+// resyncMessage is the one message of the proxy's own on the pilot's websocket.
+const resyncMessage = `{"t":"resync"}`
 
 // toServer hands one message of the browser to the server as it is.
 func (s *session) toServer(b []byte) {
+	if s.write(b) {
+		s.count(func(t *tally) { t.messages++ })
+	}
+}
+
+// resync tells the server a snapshot it built will never be decoded here. The
+// server's rows are measured against the frame before them, and it forgets a
+// pilot's baseline only for a frame its own queue refused: a frame the slot or
+// a reset dropped would leave every row after it one frame behind for good. The
+// next snapshot the server builds for the pilot is whole rows.
+func (s *session) resync() {
+	if s.write([]byte(resyncMessage)) {
+		s.count(func(t *tally) { t.resyncs++ })
+	}
+}
+
+// write puts one text message on the server's websocket, the browser's and the
+// proxy's own alike. A write that fails ends the session.
+func (s *session) write(b []byte) bool {
 	s.wsMu.Lock()
 	err := s.ws.WriteMessage(websocket.TextMessage, b)
 	s.wsMu.Unlock()
 	if err != nil {
 		s.finish("the websocket to the server broke")
-		return
+		return false
 	}
-	s.count(func(t *tally) { t.messages++ })
+	return true
 }
 
 // readDatagrams forwards the browser's datagrams: the pilot's input, one a tick.

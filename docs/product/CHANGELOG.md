@@ -14,10 +14,11 @@
 ## 2026-12-09 · 线路换成 WebTransport：丢包时跳一帧，不再僵住（1.54.2-webtransport）
 
 - **链路换了载体**：快照各走各的流、时钟块走 datagram，丢一个包只拖住那一帧；坏链路上代理只送
-  最新的快照，画面跳一帧再接下去。`LOSS` 仍是上一秒没拿到的快照比例。
+  最新的快照，跳过的一帧由服务器下一帧整行补正，画面不带着偏差接下去。`LOSS` 仍是上一秒
+  没拿到的快照比例。
 - **入口变了**：页面从代理的 `https://<host>:6802/`（靶场 `:6803`）打开；浏览器要有 `WebTransport`，
   没有时大厅读 `NO WEBTRANSPORT - THIS BROWSER CANNOT PLAY`，`DEPLOY` 不生效。
-- 页面：[systems/net.md](systems/net.md) §1.1.1、§1.4、§2.3；[hud/lobby.md](hud/lobby.md)；[flow.md](flow.md) §2。
+- 页面：[systems/net.md](systems/net.md) §1.1.1、§1.3.2、§1.4、§2.3；[hud/lobby.md](hud/lobby.md)；[flow.md](flow.md) §2。
 
 ---
 
