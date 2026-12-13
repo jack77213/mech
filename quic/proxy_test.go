@@ -750,6 +750,54 @@ func TestADroppedSnapshotAsksTheServerForWholeRows(t *testing.T) {
 	}
 }
 
+// Two snapshots on the wire can both owe more than the frame waiting behind them,
+// and the policy gives up on the pair in one pass. Each is a frame the server built
+// and the pilot will never decode, so each is asked for on its own.
+func TestEachResetSnapshotIsItsOwnResync(t *testing.T) {
+	log := &syncBuffer{}
+	std.SetOutput(log)
+	t.Cleanup(func() { std.SetOutput(os.Stdout) })
+
+	up := newUpstream(t)
+	b := openBrowser(t, startProxy(t, up.url))
+	resync := []byte(resyncMessage)
+
+	// the browser acknowledges nothing from here on
+	b.gate.shut.Store(true)
+	up.send(t, websocket.BinaryMessage, snapshotFrame(1, 3000))
+	if got := tickOf(recv(t, b.frames, "the first snapshot")); got != 1 {
+		t.Fatalf("the first snapshot is tick %d, want 1", got)
+	}
+	time.Sleep(200 * time.Millisecond)
+	// the second fits beside the first, within the budget
+	up.send(t, websocket.BinaryMessage, snapshotFrame(2, 3000))
+	if got := tickOf(recv(t, b.frames, "the second snapshot")); got != 2 {
+		t.Fatalf("the second snapshot is tick %d, want 2", got)
+	}
+	time.Sleep(200 * time.Millisecond)
+
+	// a smaller frame behind the pair: each of them still owes more than it
+	up.send(t, websocket.BinaryMessage, snapshotFrame(3, 2000))
+	equal(t, recv(t, up.got, "the resync for the first reset"), resync, "the proxy's own message")
+	equal(t, recv(t, up.got, "the resync for the second reset"), resync, "the proxy's own message")
+	if got := tickOf(recv(t, b.frames, "the snapshot behind the two resets")); got != 3 {
+		t.Fatalf("the snapshot behind the two resets is tick %d, want 3", got)
+	}
+	quiet(t, up.got, "a resync for the frame that went out")
+
+	// and the session's line counts the pair twice over. The browser is heard
+	// again first: while the gate is shut its goodbye is dropped with the rest
+	b.gate.shut.Store(false)
+	b.sess.CloseWithError(0, "test over")
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(log.String(), "3 snapshots, 2 dropped (2 reset), 2 resyncs") {
+		if time.Now().After(deadline) {
+			t.Fatalf("no session line with the tally; the log reads:\n%s", log)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestSiteAndKillStream(t *testing.T) {
 	up := newUpstream(t)
 	addr := startProxy(t, up.url)

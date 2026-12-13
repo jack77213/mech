@@ -102,3 +102,28 @@ func TestInflightFollowsThePackets(t *testing.T) {
 		t.Fatalf("woken %d times, want 2: a forgotten stream moves nothing", woken)
 	}
 }
+
+// A stream the browser acknowledged in full leaves the books with the wire: the
+// account lasts as long as the connection, and one that kept every snapshot it
+// ever carried would grow for as long as the session did.
+func TestADeliveredStreamLeavesTheBooks(t *testing.T) {
+	b := newBench()
+	b.offer(1, 3000)
+	first := b.last()
+	b.onWire(first, 3000)
+	b.acknowledge(first)
+
+	// the next pass finds nothing of the first on the wire, and the account holds
+	// nothing of it either: only the snapshot just started is in either
+	b.offer(2, 3000)
+	second := b.last()
+	if len(b.s.streams) != 1 || b.s.streams[0].str != second {
+		t.Fatalf("the acknowledged stream is still on the wire: %v", b.s.streams)
+	}
+	b.acc.mu.Lock()
+	kept := len(b.acc.streams)
+	b.acc.mu.Unlock()
+	if kept != 1 {
+		t.Fatalf("the books hold %d streams, want the one still on the wire", kept)
+	}
+}

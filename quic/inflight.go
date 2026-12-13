@@ -18,7 +18,8 @@ import (
 // acknowledged yet. A packet declared lost leaves the books: the stream data it
 // carried comes back in another packet, and that packet is counted when it is
 // sent, so every byte is counted once. A stream is done once its final size (the
-// offset its FIN ends at) is known and acknowledged in full.
+// offset its FIN ends at) is known and acknowledged in full, and the session
+// takes it out of the books then.
 //
 // The tracer's callbacks run on the connection's own goroutines. The account
 // only keeps the books and wakes the session; it never calls back into QUIC.
@@ -67,7 +68,8 @@ func (a *inflight) watch(id quic.StreamID, frame int64) {
 	a.mu.Unlock()
 }
 
-// forget stops counting a stream: a reset one has nothing left to wait for.
+// forget stops counting a stream: a reset one has nothing left to wait for, and
+// one the browser acknowledged in full nothing left to count.
 func (a *inflight) forget(id quic.StreamID) {
 	a.mu.Lock()
 	delete(a.streams, id)

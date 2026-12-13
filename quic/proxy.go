@@ -440,7 +440,8 @@ func (s *session) pump() {
 			return
 		case <-s.wake:
 		}
-		if s.flush() > 0 {
+		// one resync for each snapshot the wire gave up on (`flush`)
+		for range s.flush() {
 			s.resync()
 		}
 	}
@@ -461,7 +462,16 @@ func (s *session) flush() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	resets := 0
-	s.streams = slices.DeleteFunc(s.streams, func(sn *snapshot) bool { return s.acc.done(sn.id) })
+	// a stream the browser acknowledged in whole is off the wire and out of the
+	// books: the account lives as long as the connection, and would otherwise
+	// carry every snapshot the connection ever sent
+	s.streams = slices.DeleteFunc(s.streams, func(sn *snapshot) bool {
+		if !s.acc.done(sn.id) {
+			return false
+		}
+		s.acc.forget(sn.id)
+		return true
+	})
 	for s.slot != nil {
 		if len(s.streams) > 0 {
 			oldest := s.streams[0]
