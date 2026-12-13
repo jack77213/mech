@@ -107,7 +107,8 @@ public static class DatalinkCheck
         world.update(DT);
         byte[] shown = Frame(world, view);
         int row = FindUnit(view, shown, target);
-        bool linked_row = row >= 0 && (shown[row + 5] & (1 << 6)) != 0;
+        // a unit's flags sit behind its id, etype, faction and owner (`Netcode.MECH_FIELDS`)
+        bool linked_row = row >= 0 && (shown[row + 7] & (1 << 6)) != 0;
         bool linked_contact = HasContact(Netcode.contacts_bytes(world, Defs.FACTION_RED),
                                          Defs.ETYPE_APC, Defs.FACTION_BLUE, stale: false);
         Line("restore", $"row {row >= 0}, link bit {linked_row}, minimap current"
@@ -118,7 +119,7 @@ public static class DatalinkCheck
         world.update(DT);
         byte[] allies = Frame(world, view);
         int fr = FindUnit(view, allies, friendly);
-        bool ally_link = fr >= 0 && (allies[fr + 5] & (1 << 6)) != 0;
+        bool ally_link = fr >= 0 && (allies[fr + 7] & (1 << 6)) != 0;
         Line("friendly", $"row {fr >= 0}, shared position bit {ally_link}", ally_link, ref bad);
 
         // a round on the link is a round somebody's radar has *placed*, so it has to
@@ -838,7 +839,8 @@ public static class DatalinkCheck
     /// <summary>Where one unit's row starts in a frame.  A delta row is as wide as
     /// the fields that changed (`Net/RowCodec.cs`), so the block is walked with the
     /// codec's own measure; every frame this asks about comes from `Frame`, which
-    /// resyncs first and so travels as key rows with their fixed widths.</summary>
+    /// resyncs first and so travels as key rows, behind the block's preamble and
+    /// at their fixed widths.</summary>
     private static int FindUnit(Netcode.SnapshotView view, byte[] buf, int id)
     {
         int off = Netcode.HEADER;
@@ -846,7 +848,7 @@ public static class DatalinkCheck
         {
             int n = BinaryPrimitives.ReadUInt16LittleEndian(buf.AsSpan(Netcode.CLOCK + c * 2));
             int next = view.units[c].skip(buf, off, n);
-            for (int k = 0, at = off; k < n; k++, at += Netcode.stride_of(c))
+            for (int k = 0, at = off + view.units[c].preamble; k < n; k++, at += Netcode.stride_of(c))
                 if (BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(at)) == (uint)id)
                     return at;
             off = next;
@@ -878,7 +880,7 @@ public static class DatalinkCheck
     /// round whole, so the row bytes can be pointed at by id.</summary>
     private static byte[] Frame(World world, Netcode.SnapshotView view)
     {
-        view.rounds.resync();
+        view.resync();
         return Netcode.snapshot_bytes(world, view);
     }
 

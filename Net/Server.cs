@@ -233,7 +233,7 @@ public sealed class Client
 
     /// <summary>Queue a frame for the writer thread.  A full queue refuses it - the
     /// tick goes on for everybody else - and says so, which is how a snapshot the
-    /// pilot never saw is kept out of his baseline (`View.rounds.resync`).</summary>
+    /// pilot never saw is kept out of his baseline (`SnapshotView.resync`).</summary>
     public bool offer(string kind, byte[] data)
     {
         if (q.Writer.TryWrite((kind, data))) return true;
@@ -594,10 +594,11 @@ public static class Server
                     client.view.at(world, pl);
                     byte[]? contacts = pl.faction == Defs.FACTION_RED ? contacts_red : contacts_blue;
                     // a frame that never left the queue was never decoded, so the
-                    // rows it was measured against must not become the baseline:
-                    // the next frame he does get is all key rows (~`resync`)
+                    // rows it was measured against - every block `snapshot_bytes`
+                    // just encoded - must not become the baseline: the next frame
+                    // he does get is all key rows (`SnapshotView.resync`)
                     if (!client.offer("b", Netcode.snapshot_bytes(world, client.view, contacts)))
-                        client.view.rounds.resync();
+                        client.view.resync();
                 }
                 else
                 {

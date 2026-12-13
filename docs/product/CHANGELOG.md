@@ -18,6 +18,8 @@
   偏差接下去。`LOSS` 仍是上一秒没拿到的快照比例。
 - **入口变了**：页面从代理的 `https://<host>:6802/`（靶场 `:6803`）打开；浏览器要有 `WebTransport`，
   没有时大厅读 `NO WEBTRANSPORT - THIS BROWSER CANNOT PLAY`，`DEPLOY` 不生效。
+- 服务器因队列满拒发一帧之后，单位行与弹丸行一起整行重发：此前只有弹丸归零，单位行差一步，
+  直到它下一次整行。
 - 页面：[systems/net.md](systems/net.md) §1.1.1、§1.3.2、§1.4、§2.3；[hud/lobby.md](hud/lobby.md)；[flow.md](flow.md) §2。
 
 ---
