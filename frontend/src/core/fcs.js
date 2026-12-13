@@ -178,9 +178,19 @@ export function solveElevation(wd, ox, oy, oz, yaw, pitch, target, maxElev, high
 // a circle the target never drives.
 export function leadPoint(wd, zeroRange, maxElev, mx, my, mz, ex, ey, ez,
                           tx, ty, tz, vx, vz, vy = 0, ax = 0, az = 0) {
-  // a lobbed round has no ring to lay a cross on: its elevation is the dial's, and
-  // the pilot aims it with the range readout and the impact marker
-  if (wd.high_arc) return null;
+  // A lobbed round is aimed by the dial, so its ring is the target itself: the ring
+  // asks "can this arm put a round there at all", which is the elevation solve for
+  // the range the dial is set to - the arc takes thirty to forty seconds, and no
+  // amount of lead drawn on the cross changes where that round comes down.  The
+  // dial matching the range is the pilot's reading (`predictImpact`), not the
+  // ring's: a ring on the hull with the wrong setting is a ring the round misses.
+  if (wd.high_arc) {
+    const yaw0 = Math.atan2(tz - mz, tx - mx);
+    const elev = zeroAt(wd, yaw0, 0, mx, my, mz, zeroRange, maxElev);
+    if (elev === null) return null;
+    // flat-ground flight time of the arc this setting fires: 2 v sin(theta) / g
+    return { x: tx, y: ty, z: tz, tof: 2 * wd.vel * Math.sin(elev) / wd.g };
+  }
   // the bearing the bore has to take: from the muzzle to where the target will
   // be.  Static targets keep the pilot's heading, movers need the lead folded
   // in, so the bearing is solved twice.  `vy` is the target's climb rate: a

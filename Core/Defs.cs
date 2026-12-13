@@ -777,14 +777,15 @@ public static partial class Defs
         // of the arc: nothing on a deck moves fast enough for the lead to matter, and
         // a pilot has to put the round where the target will still be.
         //
-        // The cycle is 60 rpm - a round a second - because a barrage is a minute's
-        // work, not a burst: 400 rounds is 6 min 40 s of fire, and the `rpm` keeps a
-        // full nest from putting four hundred bombs over a ridge at once.
+        // The cycle is 600 rpm - a round every 0.1 s, the same ripple the rocket
+        // nest fires at.  This is a Grad, not a gun: holding the trigger empties the
+        // nest in forty seconds, and a bombardment is one long string of bombs in
+        // the air rather than a round placed every second.
         new WeaponDef
         {
             wid = WID_MORTAR_HE, key = "mortar_he", name = "HE MORTAR RACK", kind = "bullet",
             ap = 10f, ad = 20f, ed = 40f, er = 16.0f,
-            rpm = 60, mag = 400, reserve = 0, reload = 0.0f, vel = 200f, spread = 0.0012f,
+            rpm = 600, mag = 400, reserve = 0, reload = 0.0f, vel = 200f, spread = 0.0012f,
             bias = 0.0f, g = 9.81f, thrust = 0f, maxvel = 0f, life = 45.0f, range = 4000,
             high_arc = true, elev_max = 1.48f,
             cost = 250, ammo_cost = 0.4f, @lock = 0, salvo = 1, semi = 0,

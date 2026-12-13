@@ -151,10 +151,6 @@ export class Aim {
     const { app } = this;
     const wd = app.defs.weapons[a.wid];
     if (!wd) return null;
-    // a lobbed round is not laid on a cross: its elevation is the range dial's, so
-    // the ring would sit wherever the setting happens to put the round and snap the
-    // sight onto a point the gun does not use
-    if (wd.high_arc) return null;
     const lag = this.fireLag();
     const e = a.e;
     let tx, ty, tz, vx, vy, vz, ax = 0, az = 0;

@@ -39,7 +39,7 @@
 落点标记按既有的"够不到"规则转红。`life` 45 s 覆盖最长一发（41 s）。
 
 **发射**：400 管一管一发（`rack` 5 × 8 的规则不变，20 × 20 = 400 格），无弹匣、
-无备弹、无换弹；`rpm` 60，一个满装打完 6 分 40 秒。价格 `cost` 250、`ammo_cost` 0.4，
+无备弹、无换弹；`rpm` 600（0.1 s 一发），一个满装 40 秒打完。价格 `cost` 250、`ammo_cost` 0.4，
 满装 $410。
 
 **AI**：`AI_LOADOUTS` 不动，机组不会拿到这把武器；`Engage` 若被塞给它，
@@ -48,11 +48,11 @@
 ## 客户端
 
 * `frontend/src/core/fcs.js`：与 C# 逐行同解——`solveElevation` 加 `highArc`、
-  `zeroAt` 读 `wd.high_arc`、`solve` 的直通通道、`leadPoint` 对 `high_arc` 返回 null
-  （曲射没有"把十字放在这里"的环）。
+  `zeroAt` 读 `wd.high_arc`、`solve` 的直通通道、`leadPoint` 对 `high_arc` 返回目标本身
+  （环证明档位打得到那台车，不证明档位与距离对得上）。
 * `app/systems/aim.js`：仰角上限取 `wd.elev_max || init.zero.max_elev`；落点标记本来
-  就从解出的仰角积分，因此照旧；`ringSolve` 对 `high_arc` 不吸附。
-* `app/systems/lead.js`：曲射臂不画预瞄环。
+  就从解出的仰角积分，因此照旧。
+* `app/systems/lead.js`：照常画环，曲射臂的环落在目标上。
 * `scene/arms.js`：`wd.rack` 分支要排在 `kind === 'bullet'` 的单管分支之前
   （否则这把武器画成 30 mm 炮管），炮口闪光的位置取 `rack.mouth`。
 * 弹体按既有的 tracer 画，粗细由 `cal` 75 决定。
