@@ -125,21 +125,22 @@ public static class FireControl
         float aim_y = t.pos.y + t.aim;
         float bx = t.pos.x, by = aim_y, bz = t.pos.z;
         float yaw = 0f, pitch = 0f, tof = 0f;
-        // A lobbed round is aimed by the dial, not by the cross: the elevation comes
-        // from the range alone (`Ballistics.zero_at` takes the high root), so the
-        // sight line is the target's bearing and the two loops below have nothing to
-        // iterate on.  A crew's `aim_elev` comes out of here like any other arm's.
+        // A lobbed round is aimed by the distance the cross measured (`s.zero`), and
+        // the high root of the solve is the whole of what is different: the sight line
+        // is the target's, the arc comes down on it, and the two loops below have
+        // nothing to iterate on because the elevation is the dial's answer.  A crew's
+        // `aim_elev` comes out of here like any other arm's.
         if (wd.high_arc)
         {
             float dx0 = bx - s.muzzle.x, dz0 = bz - s.muzzle.z;
             float d0 = MathF.Sqrt(dx0 * dx0 + dz0 * dz0);
             if (d0 < Ballistics.MIN_DIST) return Solution.Invalid;
             float yaw0 = MathF.Atan2(dz0, dx0);
-            float? e0 = Ballistics.zero_at(s.muzzle, yaw0, 0f, wd, s.zero, s.max_elev);
+            float sight = MathF.Atan2(by - s.muzzle.y, d0);
+            float? e0 = Ballistics.zero_at(s.muzzle, yaw0, sight, wd, s.zero, s.max_elev);
             if (e0 is null) return Solution.Invalid;
             var f0 = Ballistics.flight_at(s.muzzle, yaw0, e0.Value, wd, d0);
             if (f0 is null) return Solution.Invalid;
-            float sight = MathF.Atan2(by - s.muzzle.y, d0);
             float de0 = MathF.Sqrt((bx - s.eye.x) * (bx - s.eye.x)
                                    + (bz - s.eye.z) * (bz - s.eye.z));
             var p0 = new Vec3(s.eye.x + MathF.Cos(yaw0) * de0,

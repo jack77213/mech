@@ -295,7 +295,14 @@ public static class Weapons
         {
             float ceil = Defs.elev_max(wd);
             if (world.players.TryGetValue(e.iv("owner")[eid], out var pl))
-                zero = Ballistics.zero_at(origin, yaw, pitch, wd, pl.zero_range, ceil);
+            {
+                // a lobbed round is ranged by the ground under his cross, the distance
+                // his own client measured (`in.ar`); the setting on his dial answers
+                // for a cross in the sky
+                float range = wd.high_arc && pl.aim_range >= Ballistics.MIN_DIST
+                    ? pl.aim_range : pl.zero_range;
+                zero = Ballistics.zero_at(origin, yaw, pitch, wd, range, ceil);
+            }
             else if (e.arch_of(eid)?.keyset.Contains("aim_elev") == true)
                 zero = e.fv("aim_elev").get(eid, arm);
             else

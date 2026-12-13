@@ -949,6 +949,9 @@ public static class Server
                 // the ground under his centre cross: [x, z], planar metres, for the
                 // loitering round a pull with no lock launches
                 _aim_ground(msg, pl, world);
+                // how far the first thing under that same cross is, for the arm that
+                // is ranged by it
+                _aim_range(msg, pl);
                 // the newest tick this client has *seen* (a snapshot or a clock
                 // block): the frame clock reads it, and every binary frame
                 // echoes it back so the client can time a round trip.  A report
@@ -1286,6 +1289,21 @@ public static class Server
         if (o.ValueKind == JsonValueKind.Object && o.TryGetProperty(key, out v)) return true;
         v = default;
         return false;
+    }
+
+    /// <summary>Read the distance the pilot's centre cross sits at off his own input
+    /// (`in.ar`): how far the first thing under it is, hull or ground.  An arm that
+    /// lobs its round is ranged by that distance - the cross is the ranging
+    /// instrument, and the assist ring putting it on a hull is the same act as
+    /// laying the arc there.  A message without the field says the cross is in the
+    /// sky, and the setting on the dial answers instead.</summary>
+    private static void _aim_range(JsonElement msg, Player pl)
+    {
+        pl.aim_range = 0f;
+        if (!has(msg, "ar", out var ar) || ar.ValueKind != JsonValueKind.Number) return;
+        float d = (float)ar.GetDouble();
+        if (!(d >= 0f && d <= Defs.ZERO_RANGE)) return;
+        pl.aim_range = d;
     }
 
     private static string str(JsonElement o, string key, string dflt) =>

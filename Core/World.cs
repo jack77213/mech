@@ -38,6 +38,10 @@ public sealed class Player
     // the server to solve - `Weapons.fire` then takes the bearing out to
     // `Defs.DRONE_REACH`
     public (float x, float z)? aim_ground;
+    // how far the first thing under his centre cross is, in metres, as his own
+    // client measured it (`in.ar`): a lobbed round is ranged by that distance, and
+    // 0 means the cross is in the sky (the setting on the dial answers instead)
+    public float aim_range;
     public int[] loadout = (int[])Defs.DEFAULT_LOADOUT.Clone();
     public int last_seq;
     public int score;

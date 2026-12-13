@@ -259,7 +259,12 @@ export class Aim {
         // a lobbed round carries its own ceiling (`Defs.elev_max`): the mount's own
         // limit is the sight's, and an arc has to clear it
         const ceil = wd.elev_max || z.max_elev;
-        const theta = zeroAt(wd, byaw, bpitch, m[0], m[1], m[2], app.zeroRange, ceil);
+        // ...and it is ranged by the ground under the cross, the same distance the
+        // wire carries to the server (`in.ar`); the dial answers for a cross in the
+        // sky, which is the one case where no first thing was found
+        const dist = wd.high_arc && Number.isFinite(app.sightRange)
+          ? app.sightRange : app.zeroRange;
+        const theta = zeroAt(wd, byaw, bpitch, m[0], m[1], m[2], dist, ceil);
         // the zeroing holds the tube above the arm it hangs on, so the barrel
         // on the screen is drawn at `theta`
         app.bore[arm] = theta;

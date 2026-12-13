@@ -186,7 +186,11 @@ export function leadPoint(wd, zeroRange, maxElev, mx, my, mz, ex, ey, ez,
   // ring's: a ring on the hull with the wrong setting is a ring the round misses.
   if (wd.high_arc) {
     const yaw0 = Math.atan2(tz - mz, tx - mx);
-    const elev = zeroAt(wd, yaw0, 0, mx, my, mz, zeroRange, maxElev);
+    // the ring answers "can this arm reach that hull": the arc is solved for the hull
+    // itself, which is the point the cross reports once it sits on it
+    const dm = Math.hypot(tx - mx, ty - my, tz - mz);
+    const elev = zeroAt(wd, yaw0, Math.atan2(ty - my, Math.hypot(tx - mx, tz - mz)),
+      mx, my, mz, dm, maxElev);
     if (elev === null) return null;
     // flat-ground flight time of the arc this setting fires: 2 v sin(theta) / g
     return { x: tx, y: ty, z: tz, tof: 2 * wd.vel * Math.sin(elev) / wd.g };
@@ -252,23 +256,14 @@ export function leadPoint(wd, zeroRange, maxElev, mx, my, mz, ex, ey, ez,
 // thing the ray hits, this depends on the setting and the hull's attitude
 // only, so a hull crossing a ridge no longer makes the reticle jump.
 export function zeroAt(wd, yaw, pitch, ox, oy, oz, distance, maxElev) {
-  // a lobbed round is aimed by the dial: the sight line carries a bearing and the
-  // range comes from the setting (`Ballistics.zero_at` on the server)
-  if (wd.high_arc) {
-    const lat = dirFrom(yaw, 0);
-    return solveElevation(wd, ox, oy, oz, yaw, 0, {
-      x: ox + lat[0] * distance,
-      y: oy,
-      z: oz + lat[2] * distance,
-    }, maxElev, true);
-  }
   const d = dirFrom(yaw, pitch);
   const target = {
     x: ox + d[0] * distance,
     y: oy + d[1] * distance,
     z: oz + d[2] * distance,
   };
-  return solveElevation(wd, ox, oy, oz, yaw, pitch, target, maxElev);
+  // a lobbed round is aimed the same way and only the root changes
+  return solveElevation(wd, ox, oy, oz, yaw, pitch, target, maxElev, !!wd.high_arc);
 }
 
 
@@ -282,17 +277,18 @@ export function solve(shot, track) {
   const [vx, vy, vz] = track.vel;
   const [axv, azv] = track.acc || [0, 0];
   const maxElev = shot.maxElev === undefined ? 1.05 : shot.maxElev;
-  // a lobbed round: the elevation is the dial's, so the sight line is the target's
-  // bearing and there is no loop to run.  Same answer as `FireControl.solve`
+  // a lobbed round: the arc is solved for the distance the cross measured (`zero`)
+  // and the high root is the whole of what is different, so there is no loop to run.
+  // Same answer as `FireControl.solve`
   if (shot.wd.high_arc) {
     const dm = Math.hypot(tx - mx, tz - mz);
     if (dm < MIN_DIST) return { valid: false };
     const yaw0 = Math.atan2(tz - mz, tx - mx);
-    const elev0 = zeroAt(shot.wd, yaw0, 0, mx, my, mz, shot.zero, maxElev);
+    const sight = Math.atan2(ty + track.aim - my, dm);
+    const elev0 = zeroAt(shot.wd, yaw0, sight, mx, my, mz, shot.zero, maxElev);
     if (elev0 === null) return { valid: false };
     const f0 = flightTo(shot.wd, mx, my, mz, yaw0, elev0, dm);
     if (f0 === null) return { valid: false };
-    const sight = Math.atan2(ty + track.aim - my, dm);
     const de0 = Math.hypot(tx - ex, tz - ez);
     return {
       valid: true,

@@ -162,25 +162,17 @@ public static class Ballistics
     /// attitude only - never on whether a ridge, a tree or a hull happens to be in
     /// the way.  That is what stops the reticle jumping at a crest line.
     ///
-    /// A lobbed round (`high_arc`) has no crosshair to be on: the sight line carries
-    /// a bearing and the dial carries the range, so the aim point is the flat ground
-    /// `distance` metres out along that bearing, at the muzzle's own height.  The
-    /// elevation is then a function of the dial and the bearing alone, and the sight
-    /// angle does not enter it.</summary>
+    /// A lobbed round (`high_arc`) is aimed the same way - the cross is laid on the
+    /// point and the round is solved to come down on it - and only the root changes.
+    /// The distance is the one the cross measured, so a hull on high ground is a
+    /// point above the muzzle's own height and the arc is solved for it.</summary>
     public static float? zero_at(Vec3 origin, float yaw, float pitch, WeaponDef wd,
                                  float distance, float max_elev = Defs.ZERO_MAX_ELEV)
     {
-        if (wd.high_arc)
-        {
-            var lat = MathUtil.dir_from(yaw, 0f);
-            var ground = new Vec3(origin.x + lat.x * distance, origin.y,
-                                  origin.z + lat.z * distance);
-            return solve_elevation(origin, ground, wd, yaw, 0f, max_elev, high_arc: true);
-        }
         var d = MathUtil.dir_from(yaw, pitch);
         var target = new Vec3(origin.x + d.x * distance,
                               origin.y + d.y * distance,
                               origin.z + d.z * distance);
-        return solve_elevation(origin, target, wd, yaw, pitch, max_elev);
+        return solve_elevation(origin, target, wd, yaw, pitch, max_elev, wd.high_arc);
     }
 }

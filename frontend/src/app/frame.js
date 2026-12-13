@@ -133,6 +133,13 @@ function sendInput(app) {
     const pt = groundPoint(app.map, app.sightEye(own), view.yaw, view.pitch, DRONE_REACH);
     if (pt) msg.dg = [Math.round(pt[0]), Math.round(pt[1])];
   }
+  // how far the first thing under the cross sits, for an arm that lobs its round: the
+  // arc is ranged by that distance, so putting the assist ring on a hull is also
+  // laying the elevation on it.  Measured from the same ray `aim` predicted the
+  // impact from; absent when the cross is in the sky, and the dial answers then.
+  if (own && carriesLobbed(app, own) && Number.isFinite(app.sightRange)) {
+    msg.ar = Math.round(app.sightRange * 10) / 10;
+  }
   app.net.send(msg);
   app.input.qPressed = false;
 }
@@ -145,6 +152,17 @@ function carriesDrone(app, own) {
   for (const arm of [0, 1]) {
     const wd = w[slots[arm]];
     if (wd && wd.kind === 'drone') return true;
+  }
+  return false;
+}
+
+// Whether either arm lobs its round onto a range the cross names (`high_arc`).
+function carriesLobbed(app, own) {
+  const w = app.defs.weapons || {};
+  const slots = own.weapon || [];
+  for (const arm of [0, 1]) {
+    const wd = w[slots[arm]];
+    if (wd && wd.high_arc) return true;
   }
   return false;
 }
