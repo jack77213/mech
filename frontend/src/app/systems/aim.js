@@ -151,6 +151,10 @@ export class Aim {
     const { app } = this;
     const wd = app.defs.weapons[a.wid];
     if (!wd) return null;
+    // a lobbed round is not laid on a cross: its elevation is the range dial's, so
+    // the ring would sit wherever the setting happens to put the round and snap the
+    // sight onto a point the gun does not use
+    if (wd.high_arc) return null;
     const lag = this.fireLag();
     const e = a.e;
     let tx, ty, tz, vx, vy, vz, ax = 0, az = 0;
@@ -256,7 +260,10 @@ export class Aim {
         // sits still across a crest line instead of dancing on the ridge.  bias
         // is absorbed by the solution, hence the copy with bias 0
         const z = app.init.zero || { range: 4000, max_elev: 1.05 };
-        const theta = zeroAt(wd, byaw, bpitch, m[0], m[1], m[2], app.zeroRange, z.max_elev);
+        // a lobbed round carries its own ceiling (`Defs.elev_max`): the mount's own
+        // limit is the sight's, and an arc has to clear it
+        const ceil = wd.elev_max || z.max_elev;
+        const theta = zeroAt(wd, byaw, bpitch, m[0], m[1], m[2], app.zeroRange, ceil);
         // the zeroing holds the tube above the arm it hangs on, so the barrel
         // on the screen is drawn at `theta`
         app.bore[arm] = theta;

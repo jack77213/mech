@@ -210,6 +210,16 @@
    "id": "ac30_800_elev", "tag": "out_of_elev", "why": "a target above the mount's ceiling: no elevation there is legal",
    "shot": { "muzzle": [4.3, 3.55, -1.43], "eye": [-0.62, 5.05, 0], "zero": 1000, "maxElev": 1.05, "wd": { "kind": "bullet", "vel": 1080, "g": 9.81, "thrust": 0, "maxvel": 0, "life": 9.3, "bias": 0, "hit_r": 0.15, "range": 3200, "spread": 0.0011 } },
    "track": { "pos": [800, 2000, 0], "vel": [0, 0, 0], "acc": [0, 0], "aim": 1.4, "radius": 1.7, "accAge": 0 }
+  },
+  {
+   "id": "mortar_1000", "tag": "", "why": "a lobbed round: the dial sets the range, the high branch sets the elevation",
+   "shot": { "muzzle": [0, 0, 0], "eye": [-0.62, 5.05, 0], "zero": 1000, "maxElev": 1.48, "wd": { "kind": "bullet", "vel": 200, "g": 9.81, "thrust": 0, "maxvel": 0, "life": 45, "bias": 0, "hit_r": 0.04, "range": 4000, "spread": 0.003, "high_arc": true } },
+   "track": { "pos": [1000, 0, 0], "vel": [0, 0, 0], "acc": [0, 0], "aim": 0, "radius": 1.7, "accAge": 0 }
+  },
+  {
+   "id": "mortar_3000", "tag": "", "why": "the same bomb at 3 km: the arc flattens as the dial goes out",
+   "shot": { "muzzle": [0, 0, 0], "eye": [-0.62, 5.05, 0], "zero": 3000, "maxElev": 1.48, "wd": { "kind": "bullet", "vel": 200, "g": 9.81, "thrust": 0, "maxvel": 0, "life": 45, "bias": 0, "hit_r": 0.04, "range": 4000, "spread": 0.003, "high_arc": true } },
+   "track": { "pos": [3000, 0, 0], "vel": [0, 0, 0], "acc": [0, 0], "aim": 0, "radius": 1.7, "accAge": 0 }
   }
  ]
 }

@@ -293,15 +293,19 @@ public static class Weapons
         float? zero = null;
         if (kind == 0 || kind == 1)
         {
+            float ceil = Defs.elev_max(wd);
             if (world.players.TryGetValue(e.iv("owner")[eid], out var pl))
-                zero = Ballistics.zero_at(origin, yaw, pitch, wd, pl.zero_range);
+                zero = Ballistics.zero_at(origin, yaw, pitch, wd, pl.zero_range, ceil);
             else if (e.arch_of(eid)?.keyset.Contains("aim_elev") == true)
                 zero = e.fv("aim_elev").get(eid, arm);
             else
                 // an ownerless hull with no fire control is a *scripted* shooter (a
                 // harness puppet, a mode's fixture): its gun holds the default sight
                 // setting, exactly like a pilot who never touched the dial
-                zero = Ballistics.zero_at(origin, yaw, pitch, wd, Defs.ZERO_DEFAULT);
+                zero = Ballistics.zero_at(origin, yaw, pitch, wd, Defs.ZERO_DEFAULT, ceil);
+            // a lobbed round has one arc per setting: a dial the round cannot be laid
+            // for is not a shot, and the arm waits rather than firing flat
+            if (zero is null && wd.high_arc) return false;
         }
 
         // A seeker leaves on the shooter's best available belief: direct observation,

@@ -83,9 +83,16 @@ public static class Ballistics
         return null;
     }
 
-    /// <summary>Launch elevation that drops the round on `target`, or null.</summary>
+    /// <summary>Launch elevation that drops the round on `target`, or null.
+    ///
+    /// `high_arc` takes the other root of the closed form - the one between 45 deg
+    /// and the ceiling - so the round goes up and comes down on the point instead of
+    /// flying at it.  Indirect fire is that branch and nothing else: both roots put
+    /// the round on the same point, and which one a weapon wants is a property of the
+    /// weapon (`WeaponDef.high_arc`).</summary>
     public static float? solve_elevation(Vec3 origin, Vec3 target, WeaponDef wd, float yaw,
-                                         float pitch, float max_elev = Defs.ZERO_MAX_ELEV)
+                                         float pitch, float max_elev = Defs.ZERO_MAX_ELEV,
+                                         bool high_arc = false)
     {
         float dx = target.x - origin.x, dz = target.z - origin.z;
         float d = MathF.Sqrt(dx * dx + dz * dz);
@@ -93,6 +100,7 @@ public static class Ballistics
         float h = target.y - origin.y;
         float g = wd.g;
         float vel = wd.vel;
+        float t0, t1;
         if (g > 0f && vel > 0f && wd.thrust == 0f)
         {
             // direct shot: closed form, low arc; half a step of Euler error over a
@@ -102,16 +110,33 @@ public static class Ballistics
             float v2 = vel * vel;
             float disc = v2 * v2 - g * (g * d * d + 2f * h * v2);
             if (disc < 0f) return null;
-            return MathF.Atan2(v2 - MathF.Sqrt(disc), g * d);
+            float root = MathF.Sqrt(disc);
+            // the two roots are the flat shot and the lobbed one; a lob outside the
+            // mount's ceiling is not a shot this weapon can take
+            float elev = high_arc ? MathF.Atan2(v2 + root, g * d)
+                                  : MathF.Atan2(v2 - root, g * d);
+            if (!high_arc) return elev;
+            if (MathF.Abs(elev) > max_elev) return null;
+            // a lobbed round is forty seconds in the air, and the 1/30 s step costs
+            // it metres of drop over that long: the closed form seeds the walk, and
+            // the walk refines it against the integrator the round itself flies
+            t0 = elev;
+            t1 = elev + 0.005f;
         }
-        // a rocket: no closed form - the motor's push and the airframe's drag make
-        // the altitude at range a steep function of the elevation - so walk it in
-        // with a secant instead of Newton
-        // `flight_at` gives an absolute height, so the walk compares it against the
-        // target's absolute height: `h` is the drop below the muzzle and only serves
-        // the closed form above.  Mixing the two put the round one muzzle height
-        // low, which for a slow launch is hundreds of metres short
-        float t0 = pitch, t1 = pitch + 0.02f;
+        else
+        {
+            // a rocket: no closed form - the motor's push and the airframe's drag
+            // make the altitude at range a steep function of the elevation - so walk
+            // it in with a secant instead of Newton.  `flight_at` gives an absolute
+            // height, so the walk compares it against the target's absolute height:
+            // `h` is the drop below the muzzle and only serves the closed form above.
+            // Mixing the two put the round one muzzle height low, which for a slow
+            // launch is hundreds of metres short.  A lobbed round starts the walk at
+            // the ceiling: the secant finds the root it starts nearest, and an arc
+            // that has to clear cover is the one above 45 deg
+            t0 = high_arc ? max_elev : pitch;
+            t1 = t0 + (high_arc ? -0.02f : 0.02f);
+        }
         var f0 = flight_at(origin, yaw, t0, wd, d);
         if (f0 is null) return null;
         for (int it = 0; it < ITERS + 2; it++)
@@ -135,10 +160,23 @@ public static class Ballistics
     /// The aim point is a fixed way down the crosshair rather than the first thing
     /// the ray hits, so the solution depends on the pilot's setting and the hull's
     /// attitude only - never on whether a ridge, a tree or a hull happens to be in
-    /// the way.  That is what stops the reticle jumping at a crest line.</summary>
+    /// the way.  That is what stops the reticle jumping at a crest line.
+    ///
+    /// A lobbed round (`high_arc`) has no crosshair to be on: the sight line carries
+    /// a bearing and the dial carries the range, so the aim point is the flat ground
+    /// `distance` metres out along that bearing, at the muzzle's own height.  The
+    /// elevation is then a function of the dial and the bearing alone, and the sight
+    /// angle does not enter it.</summary>
     public static float? zero_at(Vec3 origin, float yaw, float pitch, WeaponDef wd,
                                  float distance, float max_elev = Defs.ZERO_MAX_ELEV)
     {
+        if (wd.high_arc)
+        {
+            var lat = MathUtil.dir_from(yaw, 0f);
+            var ground = new Vec3(origin.x + lat.x * distance, origin.y,
+                                  origin.z + lat.z * distance);
+            return solve_elevation(origin, ground, wd, yaw, 0f, max_elev, high_arc: true);
+        }
         var d = MathUtil.dir_from(yaw, pitch);
         var target = new Vec3(origin.x + d.x * distance,
                               origin.y + d.y * distance,

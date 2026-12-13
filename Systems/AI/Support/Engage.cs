@@ -225,7 +225,7 @@ public static class Engage
         // number a pilot reads off his dial and the one thing the two settings of
         // the law do not share
         float zero = MathF.Max(MathUtil.dist(muzzle, track.pos), Ballistics.MIN_DIST);
-        return new FireControl.Shot(muzzle, eye, wd, zero);
+        return new FireControl.Shot(muzzle, eye, wd, zero, Defs.elev_max(wd));
     }
 
     /// <summary>An arm's trigger: the bore inside the target's own angular size, and

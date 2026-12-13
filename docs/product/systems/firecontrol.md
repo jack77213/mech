@@ -5,10 +5,11 @@
 > 以及客户端为什么算的是同一件事。
 > **数值出处**：`Core/Defs.cs` 的 `MECH_EYE` / `MECH_SIGHT_Z` / `MECH_HULL_RATE` /
 > `MECH_ARM_RATE` / `MECH_PITCH_MIN|MAX` / `ZERO_*` / `AI_MASTER_ARM` /
-> `MECH_ARM_MUZZLE` / `MECH_ARM_REACH`；定律在 `Core/FireControl.cs` 与
-> `Core/Ballistics.cs`，客户端同解在 `frontend/src/core/fcs.js`；目标知识来源在
-> `Systems/Visibility.cs` / `Systems/Datalink.cs`，出膛播种在 `Systems/Weapons.cs`
-> **核对**：1.45.0 / 2026-11-25
+> `MECH_ARM_MUZZLE` / `MECH_ARM_REACH`，以及每件武器的 `high_arc` / `elev_max`；
+> 定律在 `Core/FireControl.cs` 与 `Core/Ballistics.cs`，客户端同解在
+> `frontend/src/core/fcs.js`；目标知识来源在 `Systems/Visibility.cs` /
+> `Systems/Datalink.cs`，出膛播种在 `Systems/Weapons.cs`
+> **核对**：1.56.0 / 2026-12-14
 
 ## 1. 规则
 
@@ -114,6 +115,26 @@ APC 与人没有这段滞后：车身的 `yaw` 归驾驶员、炮归炮塔，所
 直接观察和当前同阵营数据链都提供当前真身与速度；两者都失效后，玩家与机组使用各自维护的
 信念点。获取、刷新与失效归 [sight.md](sight.md)，攻顶弹的出膛优先级归
 [seekers.md](seekers.md) §1.5。提前量公式、调零、发射几何与两端同解均不因数据链改变。
+
+### 1.7 曲射：视线只给方位，档位给射程
+
+`high_arc` 的武器（迫击炮巢）不看准星压在哪儿。调零解算换成**同一条闭式的另一个根**：
+`atan2(v² + √disc, g·d)`，弹道落在 45° 与 `elev_max` 之间，同一发弹先上天再下来。瞄点
+是**炮口高度上、沿炮口方位 `Z` 米处的平地**，所以仰角只是档位的函数，不存在“把十字抬
+高一点”这种手感。低弧与高弧落到同一个点，用哪个根是武器的属性。
+
+| 后果 | 为什么 |
+| --- | --- |
+| 没有预瞄环 | 环的语义是“把十字放在这里”，而曲射的十字不参与解算 |
+| 有最小射程 | 固定初速 200 m/s 下 `elev_max` 1.48 rad（84.8°）对应约 740 m |
+| 档位够不到就不发弹 | 没有可用的仰角就没有这一发，扳机扣着也不出膛 |
+| 落点标记是唯一的反馈 | 客户端用解出的仰角自己积分（`predictImpact`），落点就是它的读数 |
+| 弹在空中 30–41 s | 1/30 s 的步长在这段时间里累积到米级的下坠，所以闭式解只做种子，
+仰角最后按弹自己飞的那条积分器（`flight_at`）收敛 |
+
+仰角灵敏度是这套机制的真正参数：1 km 档上 |dR/dθ| = 7906 m/rad，`spread` 0.0012 rad
+就是 **9.5 m** 的距离差（4 km 档只有 1.9 m）。所以曲射打的是位置而不是车，一个满装
+400 发铺开的是一片区而不是一条线。
 
 ## 2. 数值表
 

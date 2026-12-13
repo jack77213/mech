@@ -103,7 +103,7 @@
 | `battle --minutes 12` | 一整场脚本化战斗（4 个 bot 按同一套脚本开火、拉烟、行驶） | 末尾 `ms/tick incl. wire`、`events:` 一行的 `death` 与 `shot` 之比，以及 `drone` 的发数（机组压城镇的节奏，`MECH_SEED=1` 跑 12 分钟两侧合计 111 发；种子与单次读数的噪声都很大，只做量级判断） |
 | `MECH_PERF=1 battle --minutes 12` | 同上，但关掉逐 tick 事件扫描，改印每分钟成本 | 每分钟那一行的 `ms/tick` 与其曲线 |
 | `range --minutes 2` | 靶场世界，一个飞行员每 6 s 打一发顶攻 | `shots launched`、`ecs.validate() ok` |
-| `hit` | 每种武器对一辆停着的 APC（9 行 = 4 种弹 × 2 距离 + HE 火箭一行） | `after` 与 `min` 两列 hp |
+| `hit` | 每种武器对一辆停着的 APC（10 行 = 4 种弹 × 2 距离 + HE 火箭与迫击炮各一行） | `after` 与 `min` 两列 hp |
 | `intercept` | 每种导弹、每档距离 4 发，打在靶场的导弹防御哨位上 | `shot down` 列（32 发里几发被 30 mm 打下来） |
 | `beam` | 驾束弹全链路：命中、烟幕、激光被切断、锥角、通道、涂照、信念、幽灵、弹道 | 每行 `hits` / `miss m`，末行 `profile` 的速度-距离 |
 | `airframe` | 七个气动 stage 与火控的 `Flight.slide` 是不是同一条定律：四种无制导/不照激光的弹各飞一次，逐 tick 用同一个 tick 前状态算两遍 | `max \|dpos\|` 与 `max \|dvel\|` 两列（判据 1e-3 m / 1e-3 m/s），`seconds` 列是两遍都比较了的时长 |
@@ -229,6 +229,11 @@ tests/frontend/net/wire.test.mjs` 用 `frontend/src/net/view.js`（游戏本身�
 所以无制导弹在远距离会掉在目标前：1.40.0 读到 `saclos` 1000/1600 与 `topattack` 900/1400 把
 100 hp 打到 0 与 10，`rocket` 700 打到 60，而 `rpg` 400/700 与 `rocket` 1200 这一跑读到 0 伤害。
 **读的是"制导弹到、无制导弹随距离变差"这个形状**，不是某一行必须是几位数。
+
+曲射的 `mortar_he` 一行在 1000 m 上打五发：傀儡没有说话的人，调零停在 `ZERO_DEFAULT`
+1000 m，所以这一行正好是"距离档对上时就落在靶上"的判据。一发弹 40 s 在空中，五发读到
+29 点上下（一次直击 24、其余是落地溅射），并且第一发要等车体转向（`high_arc` 的首发
+推迟 3.5 s）。
 
 **`intercept`** —— 一条链三件事一起看：雷达发现、引信在 2.5 m 内起爆、10 hp 对爆炸。32 发里
 1.40.0 这一跑拦下 30 发（`rpg 400`、`rocket 1200`、`saclos 1000/1600`、`topattack 900/1400` 都是 4/4）。

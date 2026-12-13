@@ -106,20 +106,36 @@ function altitudeAt(wd, ox, oy, oz, yaw, pitch, dist) {
   return hit ? hit.y : null;
 }
 
-export function solveElevation(wd, ox, oy, oz, yaw, pitch, target, maxElev) {
+export function solveElevation(wd, ox, oy, oz, yaw, pitch, target, maxElev, highArc = false) {
   const d = Math.hypot(target.x - ox, target.z - oz);
   if (d < MIN_DIST) return null;
   const h = target.y - oy;
   const g = wd.g, vel = wd.vel;
+  let t0, t1;
   if (g > 0 && vel > 0 && !wd.thrust) {
     if (d > vel * wd.life) return null;
     const disc = vel ** 4 - g * (g * d * d + 2 * h * vel * vel);
     if (disc < 0) return null;
-    return Math.atan2(vel * vel - Math.sqrt(disc), g * d);
+    const root = Math.sqrt(disc);
+    // the two roots are the flat shot and the lobbed one; a lob outside the mount's
+    // ceiling is not a shot this weapon can take
+    const elev = highArc ? Math.atan2(vel * vel + root, g * d)
+      : Math.atan2(vel * vel - root, g * d);
+    if (!highArc) return elev;
+    if (Math.abs(elev) > maxElev) return null;
+    // a lobbed round is forty seconds in the air, and the 1/30 s step costs it
+    // metres of drop over that long: the closed form seeds the walk, and the walk
+    // refines it against the integrator the round itself flies
+    t0 = elev;
+    t1 = elev + 0.005;
+  } else {
+    // altitudeAt gives an absolute height: walk it against the target's absolute
+    // height, not the drop below the muzzle used by the closed form above.  A lobbed
+    // round starts the walk at the ceiling: the secant finds the root it starts
+    // nearest, and an arc that has to clear cover is the one above 45 deg
+    t0 = highArc ? maxElev : pitch;
+    t1 = t0 + (highArc ? -0.02 : 0.02);
   }
-  // altitudeAt gives an absolute height: walk it against the target's absolute
-  // height, not the drop below the muzzle used by the closed form above
-  let t0 = pitch, t1 = pitch + 0.02;
   let y0 = altitudeAt(wd, ox, oy, oz, yaw, t0, d);
   if (y0 === null) return null;
   for (let i = 0; i < 6; i++) {
@@ -162,6 +178,9 @@ export function solveElevation(wd, ox, oy, oz, yaw, pitch, target, maxElev) {
 // a circle the target never drives.
 export function leadPoint(wd, zeroRange, maxElev, mx, my, mz, ex, ey, ez,
                           tx, ty, tz, vx, vz, vy = 0, ax = 0, az = 0) {
+  // a lobbed round has no ring to lay a cross on: its elevation is the dial's, and
+  // the pilot aims it with the range readout and the impact marker
+  if (wd.high_arc) return null;
   // the bearing the bore has to take: from the muzzle to where the target will
   // be.  Static targets keep the pilot's heading, movers need the lead folded
   // in, so the bearing is solved twice.  `vy` is the target's climb rate: a
@@ -223,6 +242,16 @@ export function leadPoint(wd, zeroRange, maxElev, mx, my, mz, ex, ey, ez,
 // thing the ray hits, this depends on the setting and the hull's attitude
 // only, so a hull crossing a ridge no longer makes the reticle jump.
 export function zeroAt(wd, yaw, pitch, ox, oy, oz, distance, maxElev) {
+  // a lobbed round is aimed by the dial: the sight line carries a bearing and the
+  // range comes from the setting (`Ballistics.zero_at` on the server)
+  if (wd.high_arc) {
+    const lat = dirFrom(yaw, 0);
+    return solveElevation(wd, ox, oy, oz, yaw, 0, {
+      x: ox + lat[0] * distance,
+      y: oy,
+      z: oz + lat[2] * distance,
+    }, maxElev, true);
+  }
   const d = dirFrom(yaw, pitch);
   const target = {
     x: ox + d[0] * distance,
@@ -243,6 +272,28 @@ export function solve(shot, track) {
   const [vx, vy, vz] = track.vel;
   const [axv, azv] = track.acc || [0, 0];
   const maxElev = shot.maxElev === undefined ? 1.05 : shot.maxElev;
+  // a lobbed round: the elevation is the dial's, so the sight line is the target's
+  // bearing and there is no loop to run.  Same answer as `FireControl.solve`
+  if (shot.wd.high_arc) {
+    const dm = Math.hypot(tx - mx, tz - mz);
+    if (dm < MIN_DIST) return { valid: false };
+    const yaw0 = Math.atan2(tz - mz, tx - mx);
+    const elev0 = zeroAt(shot.wd, yaw0, 0, mx, my, mz, shot.zero, maxElev);
+    if (elev0 === null) return { valid: false };
+    const f0 = flightTo(shot.wd, mx, my, mz, yaw0, elev0, dm);
+    if (f0 === null) return { valid: false };
+    const sight = Math.atan2(ty + track.aim - my, dm);
+    const de0 = Math.hypot(tx - ex, tz - ez);
+    return {
+      valid: true,
+      point: [ex + Math.cos(yaw0) * de0, ey + Math.tan(sight) * de0,
+        ez + Math.sin(yaw0) * de0],
+      yaw: yaw0,
+      pitch: sight,
+      elevation: elev0,
+      tof: f0.t,
+    };
+  }
   const p = leadPoint(shot.wd, shot.zero, maxElev, mx, my, mz, ex, ey, ez,
                       tx, ty + track.aim, tz, vx, vz, vy, axv, azv);
   if (!p) return { valid: false };

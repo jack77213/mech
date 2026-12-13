@@ -203,15 +203,17 @@ export function armModel(b, e, arm, wdefs, flashes, now, shoulderY, lateral, lai
       GUN105_LEN * 0.62, GUN105_BORE * 1.25, METAL_D);
     put(PRIM.CYL, FORWARD + p, GUN105_MUZZLE - 0.11, GUN105_BORE * 1.3, 0.22,
       GUN105_BORE * 1.3, [0.1, 0.1, 0.11]);
+  } else if (wd.rack) {
+    // Any launcher that carries its rounds in tubes: the rocket nest (5 x 8,
+    // forty rounds), the top-attack rack (2 x 2, four) and the mortar nest
+    // (20 x 20, four hundred) are the same model with different numbers in their
+    // `rack`.  A racked launcher is drawn as its tubes whatever its kind flies as:
+    // a bomb out of a nest is still a nest, not a barrel.
+    rack(put, p, wd.rack, alive ? fac : DEAD, tubeOf(wd, e, arm));
   } else if (kind === 'bullet') {
     const len = 3.2;
     put(PRIM.CYL, FORWARD + p, 0.90 + len * 0.5, 0.17, len, 0.17, [0.12, 0.13, 0.14]);
     put(PRIM.CYL, FORWARD + p, 0.90 + len + 0.18, 0.28, 0.42, 0.28, [0.1, 0.1, 0.11]);
-  } else if (wd.rack) {
-    // Any launcher that carries its rounds in tubes: the rocket nest (5 x 8,
-    // forty rounds) and the top-attack rack (2 x 2, four) are the same model
-    // with different numbers in their `rack`.
-    rack(put, p, wd.rack, alive ? fac : DEAD, tubeOf(wd, e, arm));
   } else {
     put(PRIM.CYL, FORWARD + p, 1.35, 0.18, 0.90, 0.18, [0.12, 0.12, 0.13]);
   }
@@ -228,8 +230,8 @@ export function armModel(b, e, arm, wdefs, flashes, now, shoulderY, lateral, lai
     const up = gat ? GAT_RING : cell ? cell.up : 0;
     const tip = gat ? GAT_MUZZLE - 0.10
       : heavy ? GUN105_MUZZLE - 0.15
-        : kind === 'bullet' ? 4.35
-          : wd.rack ? wd.rack.mouth - 0.05 : 2.15;
+        : wd.rack ? wd.rack.mouth - 0.05
+          : kind === 'bullet' ? 4.35 : 2.15;
     const s = gat ? 0.42 : heavy ? 1.0 : 0.75;
     put(PRIM.SPHERE, p, tip, s, s, s, [1.0, 0.72, 0.22], right, up);
     put(PRIM.CONE, FORWARD + p, tip + (gat ? 0.55 : 0.85), s * 0.77,

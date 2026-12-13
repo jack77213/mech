@@ -100,6 +100,9 @@ public static partial class Defs
     // the loitering munition: fired with or without a lock, it circles one point
     // instead of flying at a hull (see the entry in WEAPONS and `docs/plans/drone.md`)
     public const int WID_LOITER = 11;
+    // the 400-tube high-explosive rack: a bomb lobbed on the fire control's own
+    // elevation, aimed by the range dial (see the entry in WEAPONS)
+    public const int WID_MORTAR_HE = 12;
 }
 
 // A launcher that carries its rounds in tubes is described once, here, and both
@@ -264,6 +267,14 @@ public static partial class Defs
                                                       length: 1.70f, centre: 0.0f,
                                                       end: 0.25f, frame: 0.025f, elev: 0.5235988f,
                                                       bolted: true, tube: "square");
+    // The mortar nest: twenty across and twenty high, a square face of 75 mm tubes
+    // nearly as tall as the hull's torso.  Four hundred rounds is what a barrage
+    // is, and a nest that size only reads as one if the cells are packed the way a
+    // launcher packs them - 0.09 m on a 0.075 m bore, the rocket nest's own 1.2
+    // ratio - so the face is a wall of mouths rather than a grid of dots.
+    public static readonly RackSpec RACK_MORTAR = rack(20, 20, 400, bore: 0.075f, pitch: 0.090f,
+                                                      length: 1.30f, centre: 0.55f,
+                                                      end: 0.08f, frame: 0.05f);
 }
 
 // One entry of `WEAPONS`: everything the server, the client and the ballistics
@@ -309,6 +320,16 @@ public sealed class WeaponDef
     // AI's: the top attack is fired at 3 km and locked at 4, the beam rider fired at
     // 3.4 and locked at 4.  0 = the same as `range`.
     public int lock_range;
+    // high_arc: indirect fire.  The round is laid by the range dial alone: the
+    //          fire control takes the *high* branch of the elevation solve and aims
+    //          at the flat ground `Z` metres along the bore's bearing, so the sight
+    //          line carries a bearing and nothing else.  A setting the round cannot
+    //          be laid for is not fired at all
+    public bool high_arc;
+    // elev_max: rad, the ceiling on a `high_arc` elevation solve (0 = the mount's
+    //          own `ZERO_MAX_ELEV`).  A lobbed round covers a band from its ceiling
+    //          down to 45 deg, so this is what sets the weapon's minimum range
+    public float elev_max;
     public int cost;                // $ for the hardware; -1 = not for sale
     public float ammo_cost;         // $ per round of a full load
     // `lock` is a C# keyword, so the field is written `@lock` - the metadata name,
@@ -735,6 +756,42 @@ public static partial class Defs
             rack = RACK_LOITER, body = new[] { 0.18f, 1.50f },
             desc = "Loiters over the ground it was aimed at, dives on what it finds",
         },
+        // The indirect-fire rack: four hundred 75 mm bombs in a 20 x 20 nest, lobbed
+        // on the fire control's own elevation instead of fired down the sight line.
+        //
+        // The round is a bomb, not a rocket: `kind` is `bullet`, so it flies the one
+        // parabola both hosts integrate and the elevation the fire control solves is
+        // the elevation it really leaves on - no motor to burn out, no airframe to
+        // drag, and nothing in the air to shoot down.  The warhead is the HE pod's
+        // (`docs/product/rules/weapons.md`): the same `ap`/`ad`/`ed`/`er` on a
+        // smaller bomb, because what this rack changes is *where* it lands, not what
+        // it does there.
+        //
+        // `high_arc` moves the aim off the sight line: the sight carries a bearing,
+        // the dial carries the range, and `Ballistics` takes the high branch of the
+        // elevation solve (`atan2(v^2 + sqrt(disc), g*d)`).  A 200 m/s bomb covers
+        // `v^2/g` = 4077 m at 45 deg and everything below that down to the ceiling;
+        // `elev_max` 1.48 rad (84.8 deg) puts the short end of the dial at 740 m, so
+        // the 500 m step is out of reach and the trigger simply does not fire it.
+        // The shell is 30 s in the air at 4 km and 41 s at 1 km, which is the price
+        // of the arc: nothing on a deck moves fast enough for the lead to matter, and
+        // a pilot has to put the round where the target will still be.
+        //
+        // The cycle is 60 rpm - a round a second - because a barrage is a minute's
+        // work, not a burst: 400 rounds is 6 min 40 s of fire, and the `rpm` keeps a
+        // full nest from putting four hundred bombs over a ridge at once.
+        new WeaponDef
+        {
+            wid = WID_MORTAR_HE, key = "mortar_he", name = "HE MORTAR RACK", kind = "bullet",
+            ap = 10f, ad = 20f, ed = 40f, er = 16.0f,
+            rpm = 60, mag = 400, reserve = 0, reload = 0.0f, vel = 200f, spread = 0.0012f,
+            bias = 0.0f, g = 9.81f, thrust = 0f, maxvel = 0f, life = 45.0f, range = 4000,
+            high_arc = true, elev_max = 1.48f,
+            cost = 250, ammo_cost = 0.4f, @lock = 0, salvo = 1, semi = 0,
+            color = new[] { 1.0f, 0.62f, 0.26f }, cal = 75f,
+            rack = RACK_MORTAR, body = new[] { 0.075f, 0.95f },
+            desc = "400 bombs, high arc, sighted to 4 km",
+        },
     };
 
     // ------------------------------------------------------- missiles as targets
@@ -836,6 +893,11 @@ public static partial class Defs
     /// <summary>m a seeker can lock a hull with this weapon at: its own
     /// `lock_range`, or `range` when it sets none.</summary>
     public static int lock_range(WeaponDef wd) => wd.lock_range > 0 ? wd.lock_range : wd.range;
+
+    /// <summary>rad; the ceiling on an elevation solve: the weapon's own `elev_max`
+    /// when it sets one (a lobbed round has to clear its own mount), the sight's
+    /// `ZERO_MAX_ELEV` otherwise.</summary>
+    public static float elev_max(WeaponDef wd) => wd.elev_max > 0f ? wd.elev_max : ZERO_MAX_ELEV;
 
     // ------------------------------------------------------- first_hit_record
     // The round's `first_hit_t` while nothing has been hit this tick.  A leg is
@@ -962,8 +1024,8 @@ public static partial class Defs
     // weapons a player may buy, in hotbar order - the two rocket pods side by side,
     // because they are the same launcher with two rounds
     public static readonly int[] BUYABLE =
-        { WID_AC30, WID_MG127, WID_ROCKET, WID_ROCKET_HE, WID_SACLOS, WID_TOPATTACK, WID_G105,
-          WID_LOITER };
+        { WID_AC30, WID_MG127, WID_ROCKET, WID_ROCKET_HE, WID_MORTAR_HE, WID_SACLOS,
+          WID_TOPATTACK, WID_G105, WID_LOITER };
 
     // what a mech leaves the lobby with: the loadout is not a menu choice - it is
     // bought back at the wrench (shop) like any other piece of equipment - and it is

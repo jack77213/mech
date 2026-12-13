@@ -46,6 +46,9 @@ public static class InterceptCheck
     private static readonly (string name, int wid, float[] dists)[] HITS_EXTRA =
     {
         ("rocket_he", Defs.WID_ROCKET_HE, new[] { 700f }),
+        // the mortar rack, at the setting its dial defaults to: a lobbed round needs
+        // its whole arc, so the window below is longer for it
+        ("mortar_he", Defs.WID_MORTAR_HE, new[] { 1000f }),
     };
 
     public static int run(string? only = null)
@@ -105,9 +108,18 @@ public static class InterceptCheck
                 var wd = Defs.WEAPONS[wid];
                 float hp0 = e.fv("hp")[target];
                 float hp_min = hp0;
-                float next = 0.5f;
+                // a puppet spawns facing +x and a lobbed round is laid from the hull:
+                // the first shot waits for the hull to come round
+                float next = wd.high_arc ? 3.5f : 0.5f;
+                // five bombs rather than three: a lobbed round scatters by metres at
+                // the far end of its arc, so one round says nothing about where the
+                // fire control put it
+                int cap = wd.high_arc ? 5 : 3;
                 int launched = 0;
-                for (int t = 0; (float)t * DT < 20f; t++)
+                // a lobbed round is 30-41 s in the air: the window has to cover the
+                // last shot's whole flight as well as its own
+                float window = wd.high_arc ? 36f + wd.life : 20f;
+                for (int t = 0; (float)t * DT < window; t++)
                 {
                     if (e.is_alive(shooter))
                     {
@@ -121,7 +133,7 @@ public static class InterceptCheck
                         // a guided round rides the *sight*, so the sight is the whole
                         // of the aim: a scripted shooter needs no fire control
                     }
-                    if (t * DT >= next && launched < 3 && e.is_alive(shooter))
+                    if (t * DT >= next && launched < cap && e.is_alive(shooter))
                     {
                         next += 6f;
                         launched++;

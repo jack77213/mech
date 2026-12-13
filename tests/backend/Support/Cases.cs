@@ -69,6 +69,9 @@ public static class Cases
                 mass = wd.TryGetProperty("mass", out var mass) ? mass.GetSingle() : 0f,
                 dia = wd.TryGetProperty("dia", out var dia) ? dia.GetSingle() : 0f,
                 cd0 = wd.TryGetProperty("cd0", out var cd0) ? cd0.GetSingle() : 0f,
+                // a lobbed round: the high branch of the elevation solve, and an aim
+                // point on the flat ground at the setting
+                high_arc = wd.TryGetProperty("high_arc", out var arc) && arc.GetBoolean(),
             };
             c.shot = new FireControl.Shot(ReadVec3(shot.GetProperty("muzzle")),
                                           ReadVec3(shot.GetProperty("eye")), weapon,

@@ -48,6 +48,7 @@
 | 12.7mm MACHINE GUN | $100 | 0.05 | 1500 | **$175** |
 | UNGUIDED ROCKET POD（HEAT） | $50 | 0.2 | 40 | **$58** |
 | HE ROCKET POD | $50 | 0.2 | 40 | **$58** |
+| HE MORTAR RACK | $250 | 0.4 | 400 | **$410** |
 | SACLOS ATGM | $200 | **$5** | 16 | **$280** |
 | LOITERING MUNITION | $300 | $10 | 16 | **$460** |
 | TOP-ATTACK IR ATGM | $550 | **$45** | 8 | **$910** |
