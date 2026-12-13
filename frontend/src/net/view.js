@@ -9,7 +9,7 @@
 // past it at its own velocity (`rounds.js`), because a round is never drawn late.
 
 import { wrapPi } from '../core/math.js';
-import { readFields } from './codec.js';
+import { readFields, skipRows } from './codec.js';
 import { applyRow, CLASSES, measureAccel, newEntity, newValues, resetRow, ROUND } from './rows.js';
 import { Rounds } from './rounds.js';
 import { CLOCK, CONTACT_QUANT, CONTACT_STRIDE, HEADER, preamble, SMOKE_STRIDE,
@@ -29,6 +29,33 @@ export class View {
     this.seq = 0;               // snapshots received, lets the HUD throttle work
     this.tick = 0;              // the server tick the newest frame belongs to
     this.gen = 0;               // the generation a row must carry to stay listed
+  }
+
+  // Whether every delta row of this snapshot has a row here to land on. A frame
+  // measured against one this client never applied names rows it does not hold;
+  // such a frame is left out whole (`Client._snapshot`), which asks the server
+  // for whole rows, rather than applied onto a baseline it was not written for.
+  // Nothing here is decoded: the rows are walked by width alone (`codec.js`).
+  appliable(buf) {
+    const dv = setBuffer(buf);
+    let off = HEADER;
+    for (let cls = 0; cls < CLASSES.length; cls++) {
+      const n = dv.getUint16(CLOCK + cls * 2, true);
+      if (n === 0) continue;
+      const table = CLASSES[cls];
+      const keys = dv.getUint16(off, true);
+      const hull = (id) => this.entities.get(id)?.cls === cls;
+      off = skipRows(dv, off + preamble(table.cols), n, keys, table, hull);
+      if (off < 0) return false;
+    }
+    const nProj = dv.getUint16(CLOCK + 10, true);
+    if (nProj > 0) {
+      const keys = dv.getUint16(off, true);
+      const flying = (id) => this.rounds.by.has(id);
+      off = skipRows(dv, off + preamble(ROUND.cols), nProj, keys, ROUND, flying);
+      if (off < 0) return false;
+    }
+    return true;
   }
 
   // Decode one snapshot body.  The clock block has already been read (`Client`),

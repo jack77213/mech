@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 
 import { Client } from '../../../frontend/src/net/client.js';
 import { CLASSES, PROJ_TARGET_LINK, ROUND, ROWS, TARGET_LINK } from '../../../frontend/src/net/rows.js';
@@ -18,7 +19,7 @@ function fieldOffset(cls, name) {
 }
 
 // One class block, every row whole: the preamble (the key count and one scale per
-// column - unused by a key row), then `id` and the class's fields in their order.
+// column - unused by a key row), then the whole rows behind it.
 function writeBlock(dv, off, cls, rows, seed = {}) {
   // an empty class has no block at all: the header's count alone says so, and the
   // reader skips it without looking for a preamble
@@ -27,25 +28,30 @@ function writeBlock(dv, off, cls, rows, seed = {}) {
   dv.setUint16(off, rows.length, true);
   off += 2;
   for (let c = 0; c < table.cols; c++, off += 4) dv.setFloat32(off, 0, true);
-  for (const row of rows) {
-    dv.setUint32(off, row.id, true);
-    off += 4;
-    for (const f of table.fields) {
-      const size = SIZE[f[1]];
-      const count = f[2] || 1;
-      for (let k = 0; k < count; k++) {
-        const value = row[f[0]] ?? seed[f[0]];
-        const v = Array.isArray(value) ? value[k] : value;
-        if (v === undefined) continue;
-        const at = off + k * size;
-        if (f[1] === 'u8') dv.setUint8(at, v);
-        else if (f[1] === 'i8') dv.setInt8(at, v);
-        else if (f[1] === 'u16') dv.setUint16(at, v, true);
-        else if (f[1] === 'u32') dv.setUint32(at, v, true);
-        else dv.setFloat32(at, v, true);
-      }
-      off += size * count;
+  for (const row of rows) off = writeRow(dv, off, cls, row, seed);
+  return off;
+}
+
+// One whole row: the `id`, then the class's fields in their order.
+function writeRow(dv, off, cls, row, seed = {}) {
+  const table = CLASSES[cls];
+  dv.setUint32(off, row.id, true);
+  off += 4;
+  for (const f of table.fields) {
+    const size = SIZE[f[1]];
+    const count = f[2] || 1;
+    for (let k = 0; k < count; k++) {
+      const value = row[f[0]] ?? seed[f[0]];
+      const v = Array.isArray(value) ? value[k] : value;
+      if (v === undefined) continue;
+      const at = off + k * size;
+      if (f[1] === 'u8') dv.setUint8(at, v);
+      else if (f[1] === 'i8') dv.setInt8(at, v);
+      else if (f[1] === 'u16') dv.setUint16(at, v, true);
+      else if (f[1] === 'u32') dv.setUint32(at, v, true);
+      else dv.setFloat32(at, v, true);
     }
+    off += size * count;
   }
   return off;
 }
@@ -92,6 +98,46 @@ function snapshot({ mech = [], apc = [], projectiles = [], tick = 30 } = {}) {
   }
   assert.equal(off, buf.byteLength);
   return buf;
+}
+
+// A frame of residual rows (`Net/RowCodec.cs`): what the server writes for a pilot
+// it has already shown something to.  The mech block carries a delta row for each
+// id in `deltas` - the id behind a mask that names no field, so the row is the
+// width of the mask alone - then the whole rows in `keys`; the round block, behind
+// the classes, a delta row for each id in `rounds`.
+function residual({ tick = 30, deltas = [], keys = [], rounds = [] } = {}) {
+  const table = CLASSES[0];
+  const mask = (fields) => (fields.length + 7) >> 3;
+  const units = deltas.length + keys.length;
+  const bytes = HEADER
+    + (units > 0 ? preamble(table.cols) + deltas.length * (4 + mask(table.fields))
+      + keys.length * table.bytes : 0)
+    + (rounds.length > 0 ? preamble(ROUND.cols) + rounds.length * (4 + mask(ROUND.fields)) : 0);
+  const dv = new DataView(new ArrayBuffer(bytes));
+  dv.setUint32(0, 0x4d454348, true); // MECH, as Netcode.cs writes it
+  dv.setUint32(4, tick, true);
+  dv.setUint16(CLOCK, units, true);
+  dv.setUint16(CLOCK + 10, rounds.length, true);
+  let off = HEADER;
+  if (units > 0) {
+    dv.setUint16(off, keys.length, true);        // the whole rows are the last of the block
+    off += preamble(table.cols);
+    for (const id of deltas) {
+      dv.setUint32(off, id, true);
+      off += 4 + mask(table.fields);             // the mask is noughts: nothing changed
+    }
+    for (const row of keys) off = writeRow(dv, off, 0, row, { etype: 3, faction: 1 });
+  }
+  if (rounds.length > 0) {
+    dv.setUint16(off, 0, true);
+    off += preamble(ROUND.cols);
+    for (const id of rounds) {
+      dv.setUint32(off, id, true);
+      off += 4 + mask(ROUND.fields);
+    }
+  }
+  assert.equal(off, bytes);
+  return dv.buffer;
 }
 
 test('row widths stay fixed and entity link follows the init capability', () => {
@@ -352,6 +398,119 @@ test('a stream the proxy reset is no frame: its bytes stay out and the tick stay
   await settle();
   assert.equal(client.lastSnap, 32);
   assert.equal(client.view.entities.has(10), true);
+});
+
+test('a snapshot whose delta rows have no rows here is left out whole and reported; the clock still moves', async (t) => {
+  const { transport, client, connected } = session(t);
+  await Promise.resolve();
+  transport.pushStream(textStream([{ t: 'init', datalink: 1 }]), true);
+  await connected;
+  transport.pushStream(frameStream(snapshot({ tick: 30, mech: [{ id: 10 }] })));
+  await settle();
+  assert.deepEqual(asked(transport), []);
+
+  // the proxy dropped the frame in front of this one: its rows are measured against
+  // a frame this client never applied, and one of them names a hull it never saw
+  transport.pushStream(frameStream(residual({ tick: 32, deltas: [10, 11] })));
+  await settle();
+  assert.equal(client.tick, 32);
+  assert.equal(client.view.seq, 1);
+  assert.equal(client.lastSnap, 30);
+  assert.equal(client.view.entities.size, 1);
+  assert.deepEqual(asked(transport), ['{"t":"resync"}']);
+
+  // one whose delta rows all have a row here lands like any other, and nothing is said
+  transport.pushStream(frameStream(residual({ tick: 34, deltas: [10] })));
+  await settle();
+  assert.equal(client.view.seq, 2);
+  assert.equal(client.lastSnap, 34);
+  assert.deepEqual(asked(transport), ['{"t":"resync"}']);
+
+  // a round the client was never shown is the same case in the round block
+  transport.pushStream(frameStream(residual({ tick: 36, rounds: [50] })));
+  await settle();
+  assert.equal(client.tick, 36);
+  assert.equal(client.view.seq, 2);
+  assert.equal(client.lastSnap, 34);
+  assert.deepEqual(asked(transport), ['{"t":"resync"}', '{"t":"resync"}']);
+
+  // the whole rows the server answers with go in
+  transport.pushStream(frameStream(snapshot({
+    tick: 38, mech: [{ id: 10 }, { id: 11 }], projectiles: [{ id: 50 }],
+  })));
+  await settle();
+  assert.equal(client.view.seq, 3);
+  assert.equal(client.view.entities.size, 2);
+  assert.equal(client.view.projectiles.length, 1);
+});
+
+test('a pull of smoke waiting behind an input on the wire rides the next input out', async (t) => {
+  const { transport, client } = session(t);
+  await Promise.resolve();
+  transport.pushStream(textStream([{ t: 'init' }]), true);
+  await settle();
+  const sent = () => transport.outDatagrams.map((chunk) => JSON.parse(decoder.decode(chunk)));
+
+  // the writer is still busy with one input when the pull comes, and when the
+  // input behind the pull does: the input is level state and the newest stands in,
+  // the pull is an event and only the wire can take it
+  transport.hold = new Promise((resolve) => { transport.release = resolve; });
+  client.send({ t: 'in', yaw: 1 });
+  await settle();
+  client.send({ t: 'in', yaw: 2, q: true });
+  client.send({ t: 'in', yaw: 3 });
+  transport.release();
+  await settle();
+  await settle();
+  assert.deepEqual(sent(), [{ t: 'in', yaw: 1, st: 0 }, { t: 'in', yaw: 3, q: true, st: 0 }]);
+});
+
+// A snapshot whose header names one whole mech row and whose block carries the
+// preamble of one, with no row behind it: no reader walks this frame to its end.
+function truncated() {
+  const dv = new DataView(new ArrayBuffer(HEADER + preamble(CLASSES[0].cols)));
+  dv.setUint32(0, 0x4d454348, true);
+  dv.setUint32(4, 30, true);
+  dv.setUint16(CLOCK, 1, true);
+  dv.setUint16(HEADER, 1, true);
+  return Buffer.from(dv.buffer).toString('base64');
+}
+
+test('a frame this client cannot read is thrown out of the session while it is up, and is nothing once the session has ended', () => {
+  // The throw has to stay uncaught for the page to show it, and node:test counts
+  // an unhandled rejection as a failure of the run - so this half runs in a
+  // process of its own, where the throw is the difference between exiting 0 and
+  // exiting on the error.
+  const client = new URL('../../../frontend/src/net/client.js', import.meta.url).href;
+  const script = `
+    import { Client } from ${JSON.stringify(client)};
+    const { FRAME, STATE } = process.env;
+    const client = new Client('https://test/wt');
+    client.wt = { incomingUnidirectionalStreams: new ReadableStream({
+      start: (c) => {
+        c.enqueue(new ReadableStream({
+          start: (s) => {
+            s.enqueue(new Uint8Array([1]));
+            s.enqueue(Buffer.from(FRAME, 'base64'));
+            s.close();
+          },
+        }));
+        c.close();
+      },
+    }) };
+    client.ready = true;
+    client.over = STATE === 'over';
+    client.readStreams();
+    setTimeout(() => process.exit(0), 100);
+  `;
+  const run = (state) => spawnSync(process.execPath, ['--input-type=module', '-e', script],
+    { encoding: 'utf8', env: { ...process.env, FRAME: truncated(), STATE: state } });
+  const live = run('live');
+  assert.notEqual(live.status, 0, 'a frame that cannot be read left the loop in silence');
+  assert.match(live.stderr, /outside the bounds|out of range|the frame is/);
+  // every read fails once the session is over, and the page is not told so
+  const over = run('over');
+  assert.equal(over.status, 0, over.stderr);
 });
 
 test('the input is a datagram, stamped and repeating the smoke edge as it leaves; the rest ride streams', async (t) => {

@@ -68,6 +68,8 @@ export class Client {
                                 // arriving well after one means a hold
     this.held = false;          // the server is only sending clock blocks
     this.ready = false;
+    this.over = false;          // the session has ended: every read fails from here,
+                                // and `closed` is what reports it
     this.opened = null;         // resolves `connect` on `init`
     this.datagrams = null;      // the session's datagram writer, held for its life
     this.inputWriting = false;  // the datagram writer has an input it has not confirmed...
@@ -94,14 +96,15 @@ export class Client {
       // however the session ends, the client is off the wire; a session that
       // ends before `init` arrived is a connection that failed
       wt.closed.then(
-        () => { this.ready = false; reject(new Error('WebTransport session closed')); },
-        (e) => { this.ready = false; reject(e); },
+        () => { this.over = true; this.ready = false; reject(new Error('WebTransport session closed')); },
+        (e) => { this.over = true; this.ready = false; reject(e); },
       );
       // a page that goes away takes its session with it: the proxy takes the
       // pilot off the field when it sees the session close
       if (typeof addEventListener === 'function') {
         addEventListener('pagehide', (e) => {
           if (e.persisted) return; // parked in the back/forward cache, to come back
+          this.over = true;
           this.ready = false;
           wt.close().catch(() => { /* the session was over already */ });
         });
@@ -132,7 +135,10 @@ export class Client {
     // while the writer has one, the next input replaces the one waiting
     // rather than queueing behind it.
     if (this.inputWriting) {
-      this.inputWaiting = obj;
+      // The input is level state, so the one waiting stands in for this one -
+      // except the smoke edge, which is an event: a pull still waiting rides
+      // this input out.
+      this.inputWaiting = obj.q || !this.inputWaiting?.q ? obj : { ...obj, q: true };
       return;
     }
     this.writeInput(obj);
@@ -200,7 +206,12 @@ export class Client {
   async readStreams() {
     try {
       for await (const stream of this.wt.incomingUnidirectionalStreams) {
-        this.readStream(stream.getReader()).catch(() => { /* the session ended */ });
+        this.readStream(stream.getReader()).catch((e) => {
+          // Every read fails once the session is over, and `closed` reports that.
+          // Before it, a frame this client could not read is an error: it leaves
+          // here uncaught, and the page puts it on its error line (`index.html`).
+          if (!this.over) throw e;
+        });
       }
     } catch {
       // the session ended
@@ -352,6 +363,14 @@ export class Client {
     // past the cadence.
     if (isPingFrame(buf)) {
       if (this.lastSnap >= 0 && this.tick - this.lastSnap > 4) this.held = true;
+      return;
+    }
+    // A snapshot measured against a frame this client never applied carries
+    // delta rows with no row here to land on: it is left out whole - the clock
+    // above still moved - and reported, so the next one is whole rows. One whose
+    // rows all land is a frame behind at most, and goes in as it is.
+    if (!this.view.appliable(buf)) {
+      this.resync();
       return;
     }
     this.held = false;

@@ -168,8 +168,9 @@ openssl x509 -in cert.pem -pubkey -noout \
 * 页面、静态文件的 `Cache-Control` 与 `/events/kills` 的逐事件转发。
 
 客户端那一半在 `./run_tests.sh js`（`tests/frontend/datalink/net.test.mjs`）：流的分帧、
-`init` 之前与乱序到达的帧被放过并报给服务器、被重置的流不成帧、输入 datagram 的打戳与热烟
-边沿连发。
+`init` 之前与乱序到达的帧被放过并报给服务器、残差行没有行可落的帧整帧放过并报给服务器
+（真帧逐帧核对在 `tests/frontend/net/wire.test.mjs`）、被重置的流不成帧、输入 datagram 的打戳
+与热烟边沿连发（含排在在途输入后面的那一次）、读不出的一帧抛给页面的错误行。
 
 ### 6.2 靶场手测
 

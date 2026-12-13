@@ -143,7 +143,11 @@ test('every decoded row is the row the server wrote', () => {
   for (const frame of file.frames) {
     const buf = Buffer.from(frame.snap, 'base64');
     view.tick = frame.tick;
-    view.absorb(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+    const snap = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    // read in order, every delta row has the row in front of it on the client: a
+    // frame where one does not is the one `Client._snapshot` leaves out
+    assert.ok(view.appliable(snap), `tick ${frame.tick}: a delta row has no row to land on`);
+    view.absorb(snap);
     compare(file, view, frame, worst);
     rows += frame.rounds.length + frame.units.reduce((n, u) => n + u.length, 0);
   }

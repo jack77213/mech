@@ -89,6 +89,32 @@ export function readFields(dv, off, fields, scales, v, rate, key, known) {
   return at;
 }
 
+// Where the next block starts after `n` rows of `table`, read by width alone, or
+// when a delta row names an id `held` does not have. The widths are the ones
+// `readFields` reads by: a whole row is its table raw, a delta row is the fields
+// its mask names, a float at one byte per component and an integer at its own.
+export function skipRows(dv, off, n, keys, table, held) {
+  const { fields } = table;
+  const nb = (fields.length + 7) >> 3;
+  const firstKey = n - keys;
+  for (let k = 0; k < n; k++) {
+    const id = dv.getUint32(off, true);
+    off += 4;
+    if (k >= firstKey) {
+      off += table.bytes - 4;
+      continue;
+    }
+    let bits = 0;
+    for (let m = 0; m < nb; m++, off++) bits |= dv.getUint8(off) << (8 * m);
+    for (let i = 0; i < fields.length; i++) {
+      if ((bits & (1 << i)) === 0) continue;
+      off += fields[i][1] === 'f32' ? fields[i][2] || 1 : SIZE[fields[i][1]] * (fields[i][2] || 1);
+    }
+    if (!held(id)) return -1;
+  }
+  return off;
+}
+
 // One field element, however many of it the table declares: a single float or
 // integer is one number, a repeated one is an element of its array.  A Float32Array
 // rounds on store, so a vector's element lands on the same float32 a scalar does.
