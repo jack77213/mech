@@ -136,7 +136,7 @@ export class Lead {
           // fire tick exactly as a hull is: a missile closing at 400 m/s covers
           // twenty metres in that time, and a ring drawn there is a ring the
           // pilot cannot hit with
-          p = leadPoint(a.wd, app.zeroRange, zero.max_elev,
+          p = leadPoint(a.wd, app.zeroRange, a.wd.elev_max || zero.max_elev,
             a.m[0], a.m[1], a.m[2], aimEye[0], aimEye[1], aimEye[2],
             t.x + (t.vx || 0) * lag, t.y + (t.vy || 0) * lag, t.z + (t.vz || 0) * lag,
             t.vx || 0, t.vz || 0, t.vy || 0);
@@ -146,7 +146,7 @@ export class Lead {
           // The pull is trusted only while `net`'s two-sample measurement is
           // fresh; a held or tiered row falls back to velocity alone.
           const fresh = e.avt !== undefined && app.net.tick - e.avt <= 15;
-          p = leadPoint(a.wd, app.zeroRange, zero.max_elev,
+          p = leadPoint(a.wd, app.zeroRange, a.wd.elev_max || zero.max_elev,
             a.m[0], a.m[1], a.m[2], aimEye[0], aimEye[1], aimEye[2],
             e.px + e.vx * lag, e.py + half, e.pz + e.vz * lag,
             e.mvx === undefined ? e.vx : e.mvx, e.mvz === undefined ? e.vz : e.mvz,

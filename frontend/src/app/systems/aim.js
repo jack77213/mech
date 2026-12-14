@@ -179,7 +179,10 @@ export class Aim {
     const eye = this.sightEye(own, pose);
     const m = this.muzzle(own, a.arm, pose);
     const zero = app.init.zero || { range: 4000, max_elev: 1.05 };
-    const p = leadPoint(wd, app.zeroRange, zero.max_elev,
+    // the mount's own stops are the sight's; an arm that lobs its round carries a
+    // ceiling of its own (`Defs.elev_max`), and a ring drawn under the sight's 60 deg
+    // would be a ring no setting can reach
+    const p = leadPoint(wd, app.zeroRange, wd.elev_max || zero.max_elev,
       m[0], m[1], m[2], eye[0], eye[1], eye[2], tx, ty, tz, vx, vz, vy, ax, az);
     if (!p) return null;
     const dh = Math.hypot(p.x - eye[0], p.z - eye[2]);
