@@ -4,7 +4,7 @@
 > **一句话**：服务端怎么建、单元测试证什么、各项 `--check` 分别量什么、在靶场上怎么量一个
 > 机制——一页可操作的手册，读数都标着版本与命令。
 > **代码**：`Program.cs`、`Harness/`、`tests/`、`run_tests.sh`、`dev.sh`、`dotnet.sh`、`go.sh`、`quic/`
-> **核对**：1.55.0-webtransport / 2026-12-13
+> **核对**：1.55.3-webtransport / 2026-12-15
 
 ## 1. 构建与重启
 

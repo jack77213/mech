@@ -3,7 +3,7 @@
 > **读者**：机制维护者 / 外部集成
 > **一句话**：服务端每 tick 发什么、每种帧走什么载体、一位飞行员到底收到多少字节、链子堵了的时候怎么判断"堵"而不是"远"、堵住时丢掉什么，以及小地图为什么不走快照。
 > **数值出处**：`Net/Netcode.cs`（`ROWS` / `ROW_*` / `TIER_*` / `CONTACT_*` / `FX_STRIDE` / `CLOCK` / `HEADER` / `snapshot_bytes` / `contacts_bytes` / `meta_payload` / `hearable`）、`Net/Server.cs`（`SNAP_EVERY` / `META_EVERY` / `IDLE_SLEEP_MS` / `Client.observe` / `game_loop`）、`Systems/Datalink.cs`、`quic/proxy.go`（`budget` / `windowTicks` / `snapsPerWindow` / `keepAlive`）、客户端 `frontend/src/net/*.js` 与 `core/config.js`（`TICK_HZ` / `SNAP_HZ`）
-> **核对**：1.55.0-webtransport / 2026-12-13
+> **核对**：1.55.3-webtransport / 2026-12-15
 
 ## 1. 规则
 

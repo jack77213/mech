@@ -5,7 +5,7 @@
 > 接起来、场景的局部坐标与放置约定，以及构建、图标、质量档这类"只影响画面"的常驻约定。
 > **代码**：`frontend/src/`（`core/`、`render/`、`app/`、`scene/`）、`frontend/scripts/`、
 > `frontend/webpack.config.js`
-> **核对**：1.55.0-webtransport / 2026-12-13
+> **核对**：1.55.3-webtransport / 2026-12-15
 
 ## 1. 构建与 `assets/`
 

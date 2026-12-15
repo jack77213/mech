@@ -5,7 +5,7 @@
 > **数值出处**：`frontend/src/index.html`（页面与键位表）、`frontend/src/app/boot.js`
 > （启动流程、大厅、部署）、`frontend/src/net/client.js`（连接）、
 > `frontend/src/core/config.js` 的 `NAME_KEY`、`frontend/webpack.config.js`（版本号注入）
-> **核对**：1.55.0-webtransport / 2026-12-13
+> **核对**：1.55.3-webtransport / 2026-12-15
 
 ## 1. 启动页是一个铺满窗口的页面
 

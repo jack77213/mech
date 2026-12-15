@@ -7,7 +7,7 @@
 > `Net/KillStream.cs`（`QUEUE`）、`Net/Server.cs`（`kill_stream_endpoint` /
 > `HEARTBEAT_S` / `PAUSE_WHEN_EMPTY`）、`Core/Defs.cs`（`unit_key` /
 > `WEAPONS[*].name` / `WIRE_JSON`）
-> **核对**：1.55.0-webtransport / 2026-12-13
+> **核对**：1.55.3-webtransport / 2026-12-15
 
 屏幕右上那一行字长什么样、什么颜色、活多久，归
 [../hud/messages.md](../hud/messages.md)；本页只写这条流的**外部契约**。两边的数据

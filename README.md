@@ -170,10 +170,12 @@ cockpit are skipped, the legs and the two weapon pods are drawn, the pods as a
 camera anchored view model so they read as hands in the lower corners.
 
 The wheel steps the optics through 1x / 4x / 10x / 20x. Magnification is a
-field of view division (`1.05 rad / zoom`), mouse sensitivity is divided by the
-same factor, and the radial terrain grid is rebuilt per step with more rings
-per octave (`uG`) so the ground does not collapse into a handful of triangles
-when 20x squeezes it into a three degree cone.
+division of the horizontal field of view (`HALF_FOV_H / zoom`, 40 degrees either
+side at 1x; the vertical angle follows the window's aspect ratio), mouse
+sensitivity is divided by the same factor, and the radial terrain grid is
+rebuilt per step with more rings per octave (`uG`) so the ground does not
+collapse into a handful of triangles when 20x squeezes it into a two degree
+half-angle.
 
 ## Simulation model
 

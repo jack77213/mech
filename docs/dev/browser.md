@@ -5,7 +5,7 @@
 > 模型展示、无键盘移动，以及求值与截图的手法。
 > **代码**：`frontend/src/app/game.js`（暴露面）、`app/systems/camera.js`（`freeCam`）、
 > `scene/showcase.js`（`show`）、`render/renderer.js`、`main.js`
-> **核对**：1.55.0-webtransport / 2026-12-13
+> **核对**：1.55.3-webtransport / 2026-12-15
 
 ## 1. 入口
 

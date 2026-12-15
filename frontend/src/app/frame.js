@@ -108,7 +108,7 @@ function sendInput(app) {
     // the newest server tick this client has seen: the frame clock reads it, and
     // every binary frame echoes it back (that is what RTT is timed on).  The
     // client takes the value again as the input leaves and stamps that moment
-    // the first time a tick goes out (`Client.writeInputs`).
+    // the first time a tick goes out (`Client.writeInput`).
     st: app.net.ack(),
   };
   // the pilot's belief about the hull his cross has named - where his machine thinks

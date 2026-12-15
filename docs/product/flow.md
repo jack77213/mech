@@ -5,7 +5,7 @@
 > **数值出处**：`Core/World.cs`（`reset_match`、每 tick 一帧）、`Modes/Mode.cs`
 > 的 `restart_respawn`、`Systems/Mortality.cs`（终局倒计时）、`Systems/Economy.cs`、
 > `frontend/src/app/boot.js`（启动页与部署）
-> **核对**：1.55.0-webtransport / 2026-12-13
+> **核对**：1.55.3-webtransport / 2026-12-15
 
 ## 1. 一条线看完
 

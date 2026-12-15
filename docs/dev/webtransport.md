@@ -5,7 +5,7 @@
 > 本页讲怎么把它建出来、跑起来、验证通过，以及上线要满足的条件。
 > **代码**：`quic/`（`main.go` 监听与站点、`proxy.go` 会话与快照策略、`inflight.go` 在途记账）、
 > `go.sh`、`nix/mech.nix`（closure）、`frontend/src/net/client.js`
-> **核对**：1.55.0-webtransport / 2026-12-13
+> **核对**：1.55.3-webtransport / 2026-12-15
 
 帧怎么走、快照何时丢、`LOSS` 怎么算，归 [../product/systems/net.md](../product/systems/net.md)；
 本页只有构建、运行、验证与部署。`./quic/README.md` 只列命令。
@@ -213,7 +213,7 @@ openssl x509 -in cert.pem -pubkey -noout \
 
 ## 7. 部署（NixOS）
 
-1.55.0-webtransport 落地的是代码、closure 与这份清单；上线动作（证书、防火墙、域名解析、单元装到目标机）尚未执行。
+1.55.3-webtransport 落地的是代码、closure 与这份清单；上线动作（证书、防火墙、域名解析、单元装到目标机）尚未执行。
 
 | 事项 | 要求 |
 | --- | --- |
