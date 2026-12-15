@@ -155,6 +155,9 @@ export class Aim {
     const { app } = this;
     const wd = app.defs.weapons[a.wid];
     if (!wd) return null;
+    // a lobbed round cannot meet a round in the air: thirty seconds of arc against a
+    // missile that crosses a kilometre in two
+    if (a.fly && wd.high_arc) return null;
     const lag = this.fireLag();
     const e = a.e;
     let tx, ty, tz, vx, vy, vz, ax = 0, az = 0;

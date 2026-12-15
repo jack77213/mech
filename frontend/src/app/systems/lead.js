@@ -130,6 +130,9 @@ export class Lead {
     for (const t of targets) {
       if (t.faction === own.faction) continue;
       for (const a of arms) {
+        // a lobbed round is thirty seconds in the air: a missile crossing a kilometre
+        // is gone before the first bomb starts down, so there is no ring to draw on it
+        if (t.kind === 'missile' && a.wd.high_arc) continue;
         let p;
         if (t.kind === 'missile') {
           // the round's row is the newest snapshot's too, so it is walked to the

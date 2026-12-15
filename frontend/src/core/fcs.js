@@ -178,22 +178,35 @@ export function solveElevation(wd, ox, oy, oz, yaw, pitch, target, maxElev, high
 // a circle the target never drives.
 export function leadPoint(wd, zeroRange, maxElev, mx, my, mz, ex, ey, ez,
                           tx, ty, tz, vx, vz, vy = 0, ax = 0, az = 0) {
-  // A lobbed round is aimed by the dial, so its ring is the target itself: the ring
-  // asks "can this arm put a round there at all", which is the elevation solve for
-  // the range the dial is set to - the arc takes thirty to forty seconds, and no
-  // amount of lead drawn on the cross changes where that round comes down.  The
-  // dial matching the range is the pilot's reading (`predictImpact`), not the
-  // ring's: a ring on the hull with the wrong setting is a ring the round misses.
+  // A lobbed round is ranged by the point its ring stands for, so the ring has to be
+  // *where the hull will be when the round comes down* - the same reading as any other
+  // ring, one arc longer.  The arc takes thirty to forty seconds, so the walk is two
+  // passes: solve the elevation for the point, fly it for the time of flight, move
+  // the point by the hull's velocity over that time, solve again.  The lead is a
+  // straight line because that is all a ring can promise; a hull that turns inside
+  // the flight is somewhere else and the pilot reads it off the ring moving.
   if (wd.high_arc) {
-    const yaw0 = Math.atan2(tz - mz, tx - mx);
-    // the ring answers "can this arm reach that hull": the arc is solved for the hull
-    // itself, which is the point the cross reports once it sits on it
-    const dm = Math.hypot(tx - mx, ty - my, tz - mz);
-    const elev = zeroAt(wd, yaw0, Math.atan2(ty - my, Math.hypot(tx - mx, tz - mz)),
-      mx, my, mz, dm, maxElev);
-    if (elev === null) return null;
-    // flat-ground flight time of the arc this setting fires: 2 v sin(theta) / g
-    return { x: tx, y: ty, z: tz, tof: 2 * wd.vel * Math.sin(elev) / wd.g };
+    const amag = Math.hypot(ax, az);
+    if (amag > LEAD_ACCEL_MAX) { ax *= LEAD_ACCEL_MAX / amag; az *= LEAD_ACCEL_MAX / amag; }
+    let bx = tx, by = ty, bz = tz;
+    let tof = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const dh = Math.hypot(bx - mx, bz - mz);
+      if (dh < MIN_DIST) return null;
+      const yaw0 = Math.atan2(bz - mz, bx - mx);
+      const pitch = Math.atan2(by - my, dh);
+      const d3 = Math.hypot(dh, by - my);
+      const elev = zeroAt(wd, yaw0, pitch, mx, my, mz, d3, maxElev);
+      if (elev === null) return null;
+      const f = flightTo(wd, mx, my, mz, yaw0, elev, dh);
+      if (f === null) return null;
+      tof = f.t;
+      const ta = Math.min(tof, LEAD_ACCEL_S);
+      bx = tx + vx * tof + 0.5 * ax * tof * ta;
+      by = ty + vy * tof;
+      bz = tz + vz * tof + 0.5 * az * tof * ta;
+    }
+    return { x: bx, y: by, z: bz, tof };
   }
   // the bearing the bore has to take: from the muzzle to where the target will
   // be.  Static targets keep the pilot's heading, movers need the lead folded
