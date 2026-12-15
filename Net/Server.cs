@@ -949,9 +949,8 @@ public static class Server
                 // the ground under his centre cross: [x, z], planar metres, for the
                 // loitering round a pull with no lock launches
                 _aim_ground(msg, pl, world);
-                // how far the first thing under that same cross is, for the arm that
-                // is ranged by it
-                _aim_range(msg, pl);
+                // the point the assist ring holds for the arm that lobs its round
+                _aim_point(msg, pl, world);
                 // the newest tick this client has *seen* (a snapshot or a clock
                 // block): the frame clock reads it, and every binary frame
                 // echoes it back so the client can time a round trip.  A report
@@ -1291,19 +1290,25 @@ public static class Server
         return false;
     }
 
-    /// <summary>Read the distance the pilot's centre cross sits at off his own input
-    /// (`in.ar`): how far the first thing under it is, hull or ground.  An arm that
-    /// lobs its round is ranged by that distance - the cross is the ranging
-    /// instrument, and the assist ring putting it on a hull is the same act as
-    /// laying the arc there.  A message without the field says the cross is in the
-    /// sky, and the setting on the dial answers instead.</summary>
-    private static void _aim_range(JsonElement msg, Player pl)
+    /// <summary>Read the point a lobbed arm is laid on off the pilot's own input
+    /// (`in.ap`, [x, y, z] metres): the tracked position of the hull his assist ring
+    /// holds, or the spot his cross named when it holds none.  The client is the only
+    /// place the ring lives, so this is a report and not a solution; a message without
+    /// the field means nothing is named and the setting on the dial answers instead.
+    /// A point outside the field is dropped, as in `_belief`.</summary>
+    private static void _aim_point(JsonElement msg, Player pl, World world)
     {
-        pl.aim_range = 0f;
-        if (!has(msg, "ar", out var ar) || ar.ValueKind != JsonValueKind.Number) return;
-        float d = (float)ar.GetDouble();
-        if (!(d >= 0f && d <= Defs.ZERO_RANGE)) return;
-        pl.aim_range = d;
+        pl.aim_point = null;
+        if (!has(msg, "ap", out var ap) || ap.ValueKind != JsonValueKind.Array
+            || ap.GetArrayLength() < 3) return;
+        for (int c = 0; c < 3; c++)
+            if (ap[c].ValueKind != JsonValueKind.Number) return;
+        float x = (float)ap[0].GetDouble(), y = (float)ap[1].GetDouble(),
+              z = (float)ap[2].GetDouble();
+        float size = world.terrain.w * Terrain.TILE;
+        if (!(x >= 0f && z >= 0f && x <= size && z <= size)) return;
+        if (!(y > -200f && y < 2000f)) return;
+        pl.aim_point = new Vec3(x, y, z);
     }
 
     private static string str(JsonElement o, string key, string dflt) =>

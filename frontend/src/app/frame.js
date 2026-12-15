@@ -133,12 +133,13 @@ function sendInput(app) {
     const pt = groundPoint(app.map, app.sightEye(own), view.yaw, view.pitch, DRONE_REACH);
     if (pt) msg.dg = [Math.round(pt[0]), Math.round(pt[1])];
   }
-  // how far the first thing under the cross sits, for an arm that lobs its round: the
-  // arc is ranged by that distance, so putting the assist ring on a hull is also
-  // laying the elevation on it.  Measured from the same ray `aim` predicted the
-  // impact from; absent when the cross is in the sky, and the dial answers then.
-  if (own && carriesLobbed(app, own) && Number.isFinite(app.sightRange)) {
-    msg.ar = Math.round(app.sightRange * 10) / 10;
+  // the point a lobbed arm is laid on: the tracked position the assist ring holds
+  // (a datalink track is a fire mission too), or the spot the centre cross met.
+  // Absent when nothing is named, and the setting on the dial answers then.
+  if (own && carriesLobbed(app, own) && app.aim.loft) {
+    const p = app.aim.loft;
+    const r1 = (v) => Math.round(v * 10) / 10;
+    msg.ap = [r1(p.x), r1(p.y), r1(p.z)];
   }
   app.net.send(msg);
   app.input.qPressed = false;

@@ -19,7 +19,7 @@
 import { AIM_LINE, HALF_FOV_H, SNAP_HZ, TICK_HZ } from '../../core/config.js';
 import { clamp, dirFrom, vFov } from '../../core/math.js';
 import { LEAD_RING } from '../../hud/index.js';
-import { leadPoint, zeroAt } from '../../core/fcs.js';
+import { leadPoint, solveElevation, zeroAt } from '../../core/fcs.js';
 import { predictImpact, sightPoint, unitSpheres } from '../../map/index.js';
 
 // How far the view cranes off the sight, radians: the camera's limit, kept here
@@ -29,6 +29,8 @@ const VIEW_PITCH = 1.35;
 export class Aim {
   constructor(app) {
     this.app = app;
+    this.loft = null;      // the point a lobbed arm is laid on, this frame
+    this.snapPoint = null; // ...and the ring's own, when the assist holds one
   }
 
   // The bore's end for one arm: the muzzle in the hull's own frame plus the reach
@@ -134,9 +136,11 @@ export class Aim {
   sightAim() {
     const { app } = this;
     const a = app.aimSnap;
+    this.snapPoint = null;
     if (!a) return { yaw: app.input.yaw, pitch: app.input.pitch };
     const own = app.ownEntity();
     const p = own ? this.ringSolve(own, a) : null;
+    this.snapPoint = (p && p.point) || null;
     if (!p) return { yaw: app.input.yaw, pitch: app.input.pitch };
     a.yaw = p.yaw;
     a.pitch = p.pitch;
@@ -194,6 +198,10 @@ export class Aim {
     return {
       yaw: Math.atan2(p.z - eye[2], p.x - eye[0]),
       pitch: clamp(Math.atan2(p.y - eye[1], Math.max(dh, 1e-3)), lo, hi),
+      // a lobbed arm is not laid on an angle but on a *point*: the tracked
+      // position the ring stands for, which is the hull's place on the wire - a
+      // datalink track included - and not wherever the cross happens to hit
+      point: wd.high_arc ? { x: p.x, y: p.y, z: p.z } : null,
     };
   }
 
@@ -208,6 +216,7 @@ export class Aim {
     // the cross is a second angle on top of it.  `null` = the wire's own pitch
     // (a guided round leaves down the sight line, so nothing is added there)
     app.bore = [null, null];
+    this.loft = null;
     if (!own) return;
     // two headings, and they are different things.  `dir` is the sight: the
     // cross, the range readout, the seeker ring, the beam a SACLOS missile
@@ -241,6 +250,10 @@ export class Aim {
       const d = Math.hypot(sp.x - eye[0], sp.y - eye[1], sp.z - eye[2]);
       if (d < z0.range) app.sightRange = d;
     }
+    // the point a lobbed arm is laid on: the tracked position its assist ring
+    // holds (a datalink track is a fire mission too), else the spot the cross's
+    // own ray met, else nothing - and the dial answers
+    this.loft = this.snapPoint || (sp ? { x: sp.x, y: sp.y, z: sp.z } : null);
     const fire = this.firePose(own);
     for (let arm = 0; arm < 2; arm++) {
       const wid = own.weapon[arm];
@@ -262,12 +275,12 @@ export class Aim {
         // a lobbed round carries its own ceiling (`Defs.elev_max`): the mount's own
         // limit is the sight's, and an arc has to clear it
         const ceil = wd.elev_max || z.max_elev;
-        // ...and it is ranged by the ground under the cross, the same distance the
-        // wire carries to the server (`in.ar`); the dial answers for a cross in the
-        // sky, which is the one case where no first thing was found
-        const range = wd.high_arc && Number.isFinite(app.sightRange)
-          ? app.sightRange : app.zeroRange;
-        const theta = zeroAt(wd, byaw, bpitch, m[0], m[1], m[2], range, ceil);
+        // ...and it is laid on the point the wire carries to the server (`in.ap`):
+        // the ring's tracked position, or the spot the cross met.  The dial answers
+        // when nothing is named
+        const theta = wd.high_arc && this.loft
+          ? solveElevation(wd, m[0], m[1], m[2], byaw, bpitch, this.loft, ceil, true)
+          : zeroAt(wd, byaw, bpitch, m[0], m[1], m[2], app.zeroRange, ceil);
         // the zeroing holds the tube above the arm it hangs on, so the barrel
         // on the screen is drawn at `theta`
         app.bore[arm] = theta;

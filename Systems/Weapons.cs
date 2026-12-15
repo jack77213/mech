@@ -296,12 +296,14 @@ public static class Weapons
             float ceil = Defs.elev_max(wd);
             if (world.players.TryGetValue(e.iv("owner")[eid], out var pl))
             {
-                // a lobbed round is ranged by the ground under his cross, the distance
-                // his own client measured (`in.ar`); the setting on his dial answers
-                // for a cross in the sky
-                float range = wd.high_arc && pl.aim_range >= Ballistics.MIN_DIST
-                    ? pl.aim_range : pl.zero_range;
-                zero = Ballistics.zero_at(origin, yaw, pitch, wd, range, ceil);
+                // a lobbed round is laid on the point his client named (`in.ap`): the
+                // tracked position the assist ring holds, or the spot his cross met.
+                // The setting on his dial answers when nothing was named
+                zero = wd.high_arc && pl.aim_point is Vec3 ap
+                       && MathUtil.dist2d(ap.x, ap.z, origin.x, origin.z) >= Ballistics.MIN_DIST
+                       && MathUtil.dist2d(ap.x, ap.z, origin.x, origin.z) <= Defs.ZERO_RANGE
+                    ? Ballistics.solve_elevation(origin, ap, wd, yaw, pitch, ceil, high_arc: true)
+                    : Ballistics.zero_at(origin, yaw, pitch, wd, pl.zero_range, ceil);
             }
             else if (e.arch_of(eid)?.keyset.Contains("aim_elev") == true)
                 zero = e.fv("aim_elev").get(eid, arm);
