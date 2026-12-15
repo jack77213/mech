@@ -265,9 +265,9 @@ export class Aim {
         // ...and it is ranged by the ground under the cross, the same distance the
         // wire carries to the server (`in.ar`); the dial answers for a cross in the
         // sky, which is the one case where no first thing was found
-        const dist = wd.high_arc && Number.isFinite(app.sightRange)
+        const range = wd.high_arc && Number.isFinite(app.sightRange)
           ? app.sightRange : app.zeroRange;
-        const theta = zeroAt(wd, byaw, bpitch, m[0], m[1], m[2], dist, ceil);
+        const theta = zeroAt(wd, byaw, bpitch, m[0], m[1], m[2], range, ceil);
         // the zeroing holds the tube above the arm it hangs on, so the barrel
         // on the screen is drawn at `theta`
         app.bore[arm] = theta;
